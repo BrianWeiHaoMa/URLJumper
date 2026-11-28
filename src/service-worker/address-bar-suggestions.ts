@@ -2,8 +2,8 @@
 // the popup's list for the typed text, groups (a) to (e), as Chrome's suggestions, each with the content Chrome
 // hands back when it is chosen and the description it shows; the record of that list kept in `omnibox`
 // (State); and which row an entered text opens (How G28).
-import { fillArgument } from '../document/argument';
-import { searchList, typedArgument, type SearchInput } from '../document/search';
+import { fillArgument, isArgumentAlias } from '../document/argument';
+import { rowMatch, searchList, typedArgument, type MatchSpan, type SearchInput, type SearchRow } from '../document/search';
 
 /**
  * A listed row as `omnibox` keeps it: its line number, the mapping's name and URL as stored, and the suffix
@@ -55,8 +55,13 @@ const NOTHING_MATCHES = 'No URLJumper mapping matches — Enter searches your de
  */
 const MOST_SUGGESTIONS = 1_000;
 
+const ARGUMENT_HINT = 'Space + text → %s';
+const MAX_NOTE_CHARS = 80;
+
+type ListedRow = Exclude<SearchRow, { group: 'all' | 'name' }>;
+
 /**
- * The list for `input.typed`: G1's groups (a) to (e), never the Name row (N4), row 1 and at most
+ * The list for `input.typed`: G1's groups (a) to (e) and (g), never the Name row (N4), row 1 and at most
  * `MOST_SUGGESTIONS` rows after it, and nothing for blank text, for which the popup lists every mapping
  * (How G28: "empty text lists nothing"). Each row's content is unique in `comparisonForm` among the rows
  * and against the typed text, and never empty there: the first of two that collide keeps its bare content,
@@ -67,6 +72,7 @@ export function addressBarList(input: SearchInput): AddressBarList {
   const record: AddressBarRecord = { typed: input.typed, rows: [], argumentRow: null };
   const taken = new Set(['', comparisonForm(input.typed)]);
   const suggestions: Suggestion[] = [];
+  let firstDescription: string | undefined;
   for (const row of found) {
     if (row.group === 'all' || row.group === 'name') continue;
     if (record.rows.length > MOST_SUGGESTIONS) break;
@@ -77,15 +83,16 @@ export function addressBarList(input: SearchInput): AddressBarList {
     const suffix = uniqueSuffix(bare, row.mapping.line, taken);
     record.rows[index]![3] = suffix;
     taken.add(comparisonForm(bare + suffix));
-    suggestions.push({ content: bare + suffix, description: describe(row.mapping.name, shownUrl(record, index)!, false) });
+    const url = shownUrl(record, index)!;
+    if (index === 0) firstDescription = describe(row, url, input.typed, true);
+    else suggestions.push({ content: bare + suffix, description: describe(row, url, input.typed, false) });
   }
 
-  const [first] = record.rows;
   // `searchList` answers blank text with every mapping (or none) and any other text with at least one row,
   // the Name row when nothing else matches.
   const blank = found.every((row) => row.group === 'all');
-  const defaultDescription = first ? describe(first[1], shownUrl(record, 0)!, true) : blank ? NOTHING_TYPED : NOTHING_MATCHES;
-  return { record, defaultDescription, suggestions: suggestions.slice(1) };
+  const defaultDescription = firstDescription ?? (blank ? NOTHING_TYPED : NOTHING_MATCHES);
+  return { record, defaultDescription, suggestions };
 }
 
 /**
@@ -182,18 +189,79 @@ function uniqueSuffix(bare: string, line: number, taken: ReadonlySet<string>): s
 }
 
 /**
- * A row's description in S7's XML: the name, then the URL marked as one. Chrome parses it as XML 1.0 and
- * refuses the whole call for one that is not well formed, so the text is escaped and a character XML 1.0
- * cannot hold is shown as U+FFFD. Chrome writes the typed text in place of the first `%s` of the default
- * suggestion's text, so there a U+2060 WORD JOINER goes inside each `%s` (How G1, G2, G28); no markup here
- * stands between a `%` and an `s`, so the text holds one only where a name or URL does.
+ * A row's description in S7's XML: the name, then the URL marked as one, with the first matched substring
+ * wrapped in `<match>` and `<dim>` cues for unfilled `%s`, `address match`, and matched notes. Chrome parses
+ * it as XML 1.0 and refuses the whole call for one that is not well formed, so every plain slice is escaped
+ * and a character XML 1.0 cannot hold is shown as U+FFFD. Chrome writes the typed text in place of the first
+ * `%s` of the default suggestion's text, so there a U+2060 WORD JOINER goes inside each `%s` even when a
+ * `<match>` boundary falls between `%` and `s` (How G1, G2, G28).
  */
-function describe(name: string, url: string, isDefault: boolean): string {
-  const text = (piece: string) => {
-    const escaped = xmlText(piece);
-    return isDefault ? escaped.replaceAll('%s', '%\u2060s') : escaped;
-  };
-  return `${text(name)} <dim>–</dim> <url>${text(url)}</url>`;
+function describe(row: ListedRow, url: string, typed: string, isDefault: boolean): string {
+  const match = rowMatch(row, typed);
+  const nameXml = formatXml(row.mapping.name, match?.field === 'name' ? match.span : undefined, isDefault);
+  const urlXml = formatXml(url, match?.field === 'url' ? match.span : undefined, isDefault);
+  const cues: string[] = [];
+  if (row.group !== 'argument' && isArgumentAlias(row.mapping.url)) {
+    cues.push(xmlSlice(ARGUMENT_HINT, 0, ARGUMENT_HINT.length, isDefault));
+  }
+  if (row.group === 'address') {
+    cues.push('address match');
+  }
+  if (row.group === 'note' && row.mapping.note !== null) {
+    const truncated = truncateNote(row.mapping.note, match?.field === 'note' ? match.span : undefined);
+    cues.push(formatXml(truncated.text, truncated.span, isDefault));
+  }
+  const trailing = cues.map((cue) => ` <dim>· ${cue}</dim>`).join('');
+  return `${nameXml} <dim>–</dim> <url>${urlXml}</url>${trailing}`;
+}
+
+function formatXml(text: string, span: MatchSpan | undefined, isDefault: boolean): string {
+  if (!span) return xmlSlice(text, 0, text.length, isDefault);
+  const before = xmlSlice(text, 0, span.start, isDefault);
+  const hit = xmlSlice(text, span.start, span.end, isDefault);
+  const after = xmlSlice(text, span.end, text.length, isDefault);
+  return `${before}<match>${hit}</match>${after}`;
+}
+
+/** Escapes `text.slice(start, end)` for XML 1.0 and shields `%s` on the default suggestion, including across a slice boundary. */
+function xmlSlice(text: string, start: number, end: number, isDefault: boolean): string {
+  const piece = text.slice(start, end);
+  const escaped = xmlText(piece);
+  if (!isDefault) return escaped;
+  const shielded = escaped.replaceAll('%s', '%\u2060s');
+  return piece.endsWith('%') && text.charCodeAt(end) === 0x73 ? `${shielded}\u2060` : shielded;
+}
+
+/** Truncates a matched note to `MAX_NOTE_CHARS` code points, keeping the matched span visible when it lies past the start. */
+function truncateNote(note: string, span: MatchSpan | undefined): { text: string; span: MatchSpan | undefined } {
+  const offsets: number[] = [];
+  for (let i = 0; i < note.length; ) {
+    offsets.push(i);
+    const cp = note.codePointAt(i)!;
+    i += cp > 0xffff ? 2 : 1;
+  }
+  if (offsets.length <= MAX_NOTE_CHARS) return { text: note, span };
+  offsets.push(note.length);
+
+  if (!span) return { text: `${note.slice(0, offsets[MAX_NOTE_CHARS]!)}…`, span: undefined };
+  let startCp = 0;
+  let endCp = MAX_NOTE_CHARS;
+  if (span.end > offsets[MAX_NOTE_CHARS]!) {
+    const matchStartCp = offsets.findIndex((o) => o >= span.start);
+    const matchEndCp = offsets.findIndex((o) => o >= span.end);
+    const matchLenCp = (matchEndCp === -1 ? offsets.length - 1 : matchEndCp) - matchStartCp;
+    const contextBefore = Math.min(20, Math.max(0, Math.floor((MAX_NOTE_CHARS - matchLenCp) / 2)));
+    startCp = Math.max(0, Math.min(matchStartCp - contextBefore, offsets.length - 1 - MAX_NOTE_CHARS));
+    endCp = Math.min(offsets.length - 1, startCp + MAX_NOTE_CHARS);
+  }
+  const sliceStart = offsets[startCp]!;
+  const sliceEnd = offsets[endCp]!;
+  const prefix = startCp > 0 ? '…' : '';
+  const suffix = endCp < offsets.length - 1 ? '…' : '';
+  const text = `${prefix}${note.slice(sliceStart, sliceEnd)}${suffix}`;
+  const shiftedStart = Math.max(0, span.start - sliceStart) + prefix.length;
+  const shiftedEnd = Math.min(sliceEnd - sliceStart, span.end - sliceStart) + prefix.length;
+  return { text, span: shiftedStart < shiftedEnd ? { start: shiftedStart, end: shiftedEnd } : undefined };
 }
 
 // XML 1.0's Char leaves out the C0 controls but tab, LF, and CR, U+FFFE, U+FFFF, and lone surrogates.

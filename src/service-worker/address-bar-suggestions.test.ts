@@ -63,7 +63,7 @@ describe('the list (G28, N4)', () => {
     expect(shown.suggestions.map(({ description }) => readText(description))).toEqual([
       'gmail – https://mail.example/',
       'my gmail – https://my.example/',
-      'inbox – https://gm.example/inbox',
+      'inbox – https://gm.example/inbox · address match',
     ]);
   });
 
@@ -200,11 +200,59 @@ describe('descriptions (How G1, G2, G28)', () => {
   test("the default's holds no %s, a U+2060 between each % and s; a later row's keeps %s as written", () => {
     const aliases = ['yt https://www.youtube.com/results?search_query=%s', 'yt%s https://y/%s/%s?%%s'];
     const shown = list(aliases, 'yt');
-    expect(readText(shown.defaultDescription)).toBe('yt – https://www.youtube.com/results?search_query=%\u2060s');
-    expect(readText(shown.suggestions[0]!.description)).toBe('yt%s – https://y/%s/%s?%%s');
+    expect(readText(shown.defaultDescription)).toBe('yt – https://www.youtube.com/results?search_query=%\u2060s · Space + text → %\u2060s');
+    expect(readText(shown.suggestions[0]!.description)).toBe('yt%s – https://y/%s/%s?%%s · Space + text → %s');
     const other = list([...aliases].reverse(), 'yt');
-    expect(readText(other.defaultDescription)).toBe('yt – https://www.youtube.com/results?search_query=%\u2060s');
-    expect(readText(list(aliases.slice(1), 'yt%').defaultDescription)).toBe('yt%\u2060s – https://y/%\u2060s/%\u2060s?%%\u2060s');
+    expect(readText(other.defaultDescription)).toBe('yt – https://www.youtube.com/results?search_query=%\u2060s · Space + text → %\u2060s');
+    const split = list(aliases.slice(1), 'yt%');
+    expect(split.defaultDescription).toContain('<match>yt%\u2060</match>s');
+    expect(readText(split.defaultDescription)).toBe('yt%\u2060s – https://y/%\u2060s/%\u2060s?%%\u2060s · Space + text → %\u2060s');
+    expect(readText(split.defaultDescription)).not.toContain('%s');
+  });
+
+  test('marks matched substrings with <match> and shows notes only on note-matched rows', () => {
+    const lines = [
+      'mail https://m.example/ \\ payroll hidden',
+      'yt https://y.example/?q=%s \\ video note',
+      'hr https://h.example/ \\ payroll <team> & ops',
+      'bank https://payroll.example/',
+      'İSTANBUL https://tr.example/ \\ İSTANBUL note',
+    ];
+    const pay = list(lines, 'payroll');
+    // `mail` matches by note (payroll hidden), `hr` by note, `bank` by address; no note on `bank`.
+    expect(pay.record.rows.map((row) => row.length)).toEqual([4, 4, 4]);
+    expect(pay.defaultDescription).toContain('<dim>· <match>payroll</match> hidden</dim>');
+    expect(pay.suggestions[0]!.description).toContain('<dim>· <match>payroll</match> &lt;team&gt; &amp; ops</dim>');
+    expect(pay.suggestions[1]!.description).toBe('bank <dim>–</dim> <url>https://<match>payroll</match>.example/</url> <dim>· address match</dim>');
+    expect(readText(pay.suggestions[1]!.description)).toBe('bank – https://payroll.example/ · address match');
+
+    // Name match shows no note.
+    const byName = list(lines, 'mail');
+    expect(byName.defaultDescription).toBe('<match>mail</match> <dim>–</dim> <url>https://m.example/</url>');
+
+    // Argument row wraps the alias token and omits the unfilled `%s` hint and note.
+    const arg = list(lines, 'yt cats');
+    expect(arg.defaultDescription).toBe('<match>yt</match> <dim>–</dim> <url>https://y.example/?q=cats</url>');
+
+    // Case-expanding Unicode highlights the exact characters, not shifted UTF-16 indices.
+    const unicode = list(lines, 'tan');
+    expect(unicode.defaultDescription).toBe('İs<match>TAN</match>BUL'.replace('İs', 'İS') + ' <dim>–</dim> <url>https://tr.example/</url>');
+
+    // Long note truncates around a late match and stays well-formed XML, preserving a long match that fits the window.
+    const long = `a https://a.example/ \\ ${'x'.repeat(120)} needle ${'y'.repeat(120)}`;
+    const truncated = list([long], 'needle');
+    expect(truncated.defaultDescription).toContain('<match>needle</match>');
+    expect(readText(truncated.defaultDescription)).toContain('…');
+    expect(readText(truncated.defaultDescription).length).toBeLessThan(150);
+
+    const phrase = 'remote employees should submit their payroll forms by Thursday at noon';
+    const checklist = `hr https://hr.example/ \\ Quarterly payroll checklist: ${phrase} through the benefits portal.`;
+    const phraseList = list([checklist], phrase);
+    expect(phraseList.defaultDescription).toContain(`<match>${phrase}</match>`);
+
+    // Entering a note-matched suggestion opens its mapping.
+    expect(enteredTarget('payroll', pay.record, inputs(lines))).toEqual({ name: 'mail', url: 'https://m.example/', argument: null });
+    expect(enteredTarget('hr', pay.record, inputs(lines))).toEqual({ name: 'hr', url: 'https://h.example/', argument: null });
   });
 });
 

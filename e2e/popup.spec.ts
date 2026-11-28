@@ -14,7 +14,7 @@ test('the toolbar button opens the real popup, rendered by React, which sees the
   await page.goto(pageUrl);
   const popup = await extension.clickToolbarButton(page);
 
-  await expect(popup.locator('#root main').getByRole('combobox', { name: 'Search mappings by name or address' })).toBeFocused();
+  await expect(popup.locator('#root main').getByRole('combobox', { name: 'Search mappings by name, note, or address' })).toBeFocused();
   expect(await popup.evaluate(async () => (await chrome.tabs.getCurrent()) === undefined)).toBe(true);
   // Without the `tabs` permission, the url and title are there only by the click's activeTab grant.
   const opener = await popup.evaluate(async () => {

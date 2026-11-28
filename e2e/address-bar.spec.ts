@@ -35,7 +35,7 @@ async function readDescriptions(extension: LoadedExtension, page: Page, descript
   return page.evaluate((descriptions) => descriptions.map((description) => new DOMParser().parseFromString(`<d>${description}</d>`, 'application/xml').documentElement.textContent!), descriptions);
 }
 
-/** The popup's whole list for `typed`, each row as its name and the URL it shows, walked with Down from row 1. */
+/** The popup's whole list for `typed`, each row as its name, URL, and trailing cues, walked with Down from row 1. */
 async function popupRows(popup: Page, typed: string): Promise<string[]> {
   await popup.getByRole('combobox').fill(typed);
   const selected = selectedRow(popup);
@@ -45,7 +45,12 @@ async function popupRows(popup: Page, typed: string): Promise<string[]> {
   for (let i = 1; i <= count; i++) {
     if (i > 1) await popup.keyboard.press('ArrowDown');
     await expect(selected).toHaveAttribute('aria-posinset', String(i));
-    rows.push(`${await selected.locator('.row-name').textContent()} – ${await selected.locator('.row-url').textContent()}`);
+    const name = await selected.locator('.row-name').textContent();
+    const url = await selected.locator('.row-url').textContent();
+    const tags = await selected.locator('.row-tag').allTextContents();
+    const notes = await selected.locator('.row-note').allTextContents();
+    const trailing = [...tags, ...notes].map((cue) => ` · ${cue}`).join('');
+    rows.push(`${name} – ${url}${trailing}`);
   }
   return rows;
 }
@@ -160,7 +165,7 @@ test("Chrome's own autocomplete shows the list in its order however long it is, 
   await extension.seedStorage({ mappings: lines.join('\n') });
   const long = await chromeShows(extension.context, 'x.example');
   expect(long.length).toBeGreaterThan(5);
-  expect(long.map(({ contents }) => contents)).toEqual(lines.slice(0, long.length).map((line) => line.replace(' ', ' – ')));
+  expect(long.map(({ contents }) => contents)).toEqual(lines.slice(0, long.length).map((line) => `${line.replace(' ', ' – ')} · address match`));
 
   await extension.seedStorage({ mappings: 'a https://a.example/\nab https://ab.example/\na\tb https://atb.example/\n' });
   const shown = await chromeShows(extension.context, 'a');
@@ -182,7 +187,7 @@ test("every description is XML Chrome's parser takes, reading as the name and th
   const verticalTab = 'vt\uFFFDname – https://v.example/?c=1&d=2';
   expect(await read('R&D')).toEqual([rDAndD]);
   expect(await read('vt')).toEqual([verticalTab]);
-  expect(await read('.example/')).toEqual(['a – https://a.example/', rDAndD, verticalTab]);
+  expect(await read('.example/')).toEqual(['a – https://a.example/ · address match', `${rDAndD} · address match`, `${verticalTab} · address match`]);
 });
 
 test("an argument alias as the default shows its URL with %s as written, and Enter opens it with %s removed in the front tab", async ({ extension, site }) => {
@@ -193,7 +198,7 @@ test("an argument alias as the default shows its URL with %s as written, and Ent
   const shown = await bar.type('yt');
   expect(shown.suggestions).toEqual([]);
   const [text] = await readDescriptions(extension, reader, [shown.defaultDescription!]);
-  expect(text).toBe('yt – https://www.youtube.com/results?search_query=%\u2060s');
+  expect(text).toBe('yt – https://www.youtube.com/results?search_query=%\u2060s · Space + text → %\u2060s');
   expect(text).not.toContain('%s');
 
   const front = await extension.context.newPage();

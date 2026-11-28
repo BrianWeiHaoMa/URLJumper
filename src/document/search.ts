@@ -9,13 +9,26 @@ export type SearchOrder = 'document' | 'smart';
 /**
  * One row of the list. `all` rows are the list for blank typed text; the rest are G1's groups: (a) `exact`,
  * (b) `prefix`, (c) `argument`, whose URL is filled with `fillArgument(mapping.url, argument)`, never
- * undefined for a listed row, (d) `contains`, (e) `address`, and (f) `name`, the row that names the page
- * with the typed text.
+ * undefined for a listed row, (d) `contains`, (g) `note`, (e) `address`, and (f) `name`, the row that names
+ * the page with the typed text.
  */
 export type SearchRow =
-  | { group: 'all' | 'exact' | 'prefix' | 'contains' | 'address'; mapping: Mapping }
+  | { group: 'all' | 'exact' | 'prefix' | 'contains' | 'note' | 'address'; mapping: Mapping }
   | { group: 'argument'; mapping: Mapping; argument: string }
   | { group: 'name'; name: string };
+
+/** A half-open UTF-16 span `[start, end)` inside the matched field of a row. */
+export interface MatchSpan {
+  start: number;
+  end: number;
+}
+
+export type MatchField = 'name' | 'note' | 'url';
+
+export interface RowMatch {
+  field: MatchField;
+  span: MatchSpan;
+}
 
 export interface SearchInput {
   /** The stored document. */
@@ -35,25 +48,28 @@ export function searchList({ document, typed, order, usage, now }: SearchInput):
   const t = typed.trim();
   if (t === '') return ordered(mappings).map((mapping) => ({ group: 'all', mapping }));
 
+  // Compute the argument row first so its alias is excluded from weaker groups (G1: once, in its strongest group).
+  const argumentRow = findArgumentRow(mappings, typed);
   const exact: Mapping[] = [];
   const prefix: Mapping[] = [];
   const contains: Mapping[] = [];
+  const note: Mapping[] = [];
   const address: Mapping[] = [];
   // Lowercasing never shortens text and at most doubles it (U+0130 becomes two code units), so a T more
-  // than twice as long as every name and URL is in none of them. Such a T is not lowercased: its lowercase
-  // can be longer than V8's longest string, and V8 then crashes instead of throwing.
-  const longest = mappings.reduce((most, { name, url }) => Math.max(most, name.length, url.length), 0);
+  // than twice as long as every name, note, and URL is in none of them. Such a T is not lowercased: its
+  // lowercase can be longer than V8's longest string, and V8 then crashes instead of throwing.
+  const longest = mappings.reduce((most, { name, url, note: n }) => Math.max(most, name.length, url.length, n?.length ?? 0), 0);
   const query = t.length > 2 * longest ? undefined : t.toLowerCase();
   for (const mapping of mappings) {
     if (query === undefined) break;
+    if (mapping === argumentRow?.mapping) continue;
     const name = mapping.name.toLowerCase();
     if (name === query) exact.push(mapping);
     else if (name.startsWith(query)) prefix.push(mapping);
     else if (name.includes(query)) contains.push(mapping);
+    else if (mapping.note !== null && mapping.note.toLowerCase().includes(query)) note.push(mapping);
     else if (mapping.url.toLowerCase().includes(query)) address.push(mapping);
   }
-  // The argument row's alias is never in another group: T then holds its name, a space, and more.
-  const argumentRow = findArgumentRow(mappings, typed);
 
   const rows: SearchRow[] = [
     ...ordered(exact).map((mapping) => ({ group: 'exact' as const, mapping })),
@@ -62,6 +78,7 @@ export function searchList({ document, typed, order, usage, now }: SearchInput):
     ...ordered(contains).map((mapping) => ({ group: 'contains' as const, mapping })),
   ];
   const nameRow = rows.length === 0;
+  rows.push(...ordered(note).map((mapping) => ({ group: 'note' as const, mapping })));
   rows.push(...ordered(address).map((mapping) => ({ group: 'address' as const, mapping })));
   if (nameRow) rows.push({ group: 'name', name: t });
   return rows;
@@ -116,6 +133,49 @@ export function typedArgument(typed: string, name: string): string | undefined {
   if (!start.startsWith(lowered) || start.charCodeAt(lowered.length) !== 0x20) return undefined;
   const argument = text.slice(typedLength(text, lowered.length) + 1).trim();
   return argument === '' ? undefined : argument;
+}
+
+/**
+ * The first case-insensitive occurrence of trimmed `query` in `text`, as a UTF-16 span `[start, end)` in
+ * `text`. Maps lowercased indices back through code-point lowercase lengths so case-expanding characters
+ * (`İ` -> `i\u0307`) never shift the highlight or split a surrogate pair.
+ */
+export function firstMatchSpan(text: string, query: string): MatchSpan | undefined {
+  const trimmed = query.trim();
+  if (trimmed === '' || trimmed.length > 2 * text.length) return undefined;
+  const loweredQuery = trimmed.toLowerCase();
+  const matchStart = text.toLowerCase().indexOf(loweredQuery);
+  if (matchStart === -1) return undefined;
+  const matchEnd = matchStart + loweredQuery.length;
+
+  let lowered = 0;
+  let offset = 0;
+  let start = -1;
+  for (const codePoint of text) {
+    const nextLowered = lowered + codePoint.toLowerCase().length;
+    const nextOffset = offset + codePoint.length;
+    if (start === -1 && nextLowered > matchStart) start = offset;
+    lowered = nextLowered;
+    offset = nextOffset;
+    if (lowered >= matchEnd) return { start, end: offset };
+  }
+  return start === -1 ? undefined : { start, end: offset };
+}
+
+/** Which field and UTF-16 span caused `row` to match `typed`, shared by the popup and the address bar (R2). */
+export function rowMatch(row: SearchRow, typed: string): RowMatch | undefined {
+  if (row.group === 'all' || row.group === 'name') return undefined;
+  if (row.group === 'argument') return { field: 'name', span: { start: 0, end: row.mapping.name.length } };
+  if (row.group === 'note') {
+    const span = row.mapping.note === null ? undefined : firstMatchSpan(row.mapping.note, typed);
+    return span ? { field: 'note', span } : undefined;
+  }
+  if (row.group === 'address') {
+    const span = firstMatchSpan(row.mapping.url, typed);
+    return span ? { field: 'url', span } : undefined;
+  }
+  const span = firstMatchSpan(row.mapping.name, typed);
+  return span ? { field: 'name', span } : undefined;
 }
 
 /**

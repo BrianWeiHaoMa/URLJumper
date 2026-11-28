@@ -49,7 +49,7 @@ function fitProblems(popup: Page): Promise<string[]> {
       const box = part.getBoundingClientRect();
       if (box.top < -0.01 || box.left < -0.01 || box.bottom > viewBottom + 0.01 || box.right > viewRight + 0.01) problems.push(`not whole in view: ${described(part)}`);
     }
-    const shortenedText = '.row-name, .row-url, .row-argument, .name-row-name, .list-name, .list-url, .list-note';
+    const shortenedText = '.row-name, .row-url, .row-argument, .row-note, .name-row-name, .list-name, .list-url, .list-note';
     for (const element of [main, ...main.querySelectorAll<HTMLElement>('*')]) {
       // Inside a name or URL a row may cut, the text is that text.
       if (element.parentElement?.closest(shortenedText)) continue;

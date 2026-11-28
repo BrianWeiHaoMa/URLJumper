@@ -355,7 +355,7 @@ export function Popup() {
           className="search-box"
           type="text"
           role="combobox"
-          aria-label="Search mappings by name or address"
+          aria-label="Search mappings by name, note, or address"
           aria-autocomplete="list"
           aria-expanded={list.rows.length > 0}
           aria-controls={list.rows.length > 0 ? 'rows' : undefined}
@@ -413,6 +413,7 @@ export function Popup() {
                   <Row
                     key={list.top + i}
                     row={row}
+                    typed={state.typed}
                     index={list.top + i}
                     count={list.rows.length}
                     selected={selection.shown === list.top + i}

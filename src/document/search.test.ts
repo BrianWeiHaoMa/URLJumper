@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { fillArgument } from './argument';
 import type { Usage } from './score';
-import { searchList, typedArgument, type SearchOrder, type SearchRow } from './search';
+import { firstMatchSpan, rowMatch, searchList, typedArgument, type SearchOrder, type SearchRow } from './search';
 
 const NOW = Date.UTC(2026, 9, 18, 12);
 const HOUR = 60 * 60 * 1000;
@@ -338,5 +338,76 @@ describe('a document as 1.x stored it (G23)', () => {
     }
     expect(listed('old').map(shown)).toEqual(['name old']);
     expect(listed('').map(shown)).toEqual(['all stocks', 'all st', 'all stockholm', 'all mail']);
+  });
+});
+
+describe('note matches (G1 g, G2, E3)', () => {
+  test('rank after contains and before address, case-insensitively, each mapping once in its strongest group', () => {
+    const document = [
+      'my pay https://a.example/ \\ pay note',
+      'hr https://b.example/pay \\ payroll portal',
+      'bank https://pay.example/',
+      'ops https://ops.example/ \\ PAYROLL backup',
+      'badline not-a-url \\ payroll unreadable',
+    ];
+    expect(list(document, 'pay')).toEqual(['contains my pay', 'note hr', 'note ops', 'address bank']);
+  });
+
+  test('follow Document order by line and Smart order by use score within the note group', () => {
+    const document = [
+      'first https://a.example/ \\ staging',
+      'second https://b.example/ \\ staging',
+      'third https://c.example/ \\ staging',
+    ];
+    const usage = { 'third\nhttps://c.example/': [NOW - HOUR] };
+    expect(list(document, 'staging', { order: 'document', usage })).toEqual(['note first', 'note second', 'note third', 'name staging']);
+    expect(list(document, 'staging', { order: 'smart', usage })).toEqual(['note third', 'note first', 'note second', 'name staging']);
+  });
+
+  test('keep the Name row last when (a) to (d) are empty, even alongside note and address matches', () => {
+    const document = ['hr https://hr.example/ \\ payroll', 'bank https://payroll.example/'];
+    expect(list(document, 'payroll')).toEqual(['note hr', 'address bank', 'name payroll']);
+  });
+
+  test('still match notes more than twice as long as every name and URL', () => {
+    const longNote = `${'x'.repeat(200)} needle ${'y'.repeat(200)}`;
+    const document = [`a https://b.example/ \\ ${longNote}`];
+    expect(list(document, `${'x'.repeat(100)} needle`)).toEqual(['note a', `name ${'x'.repeat(100)} needle`]);
+  });
+
+  test('do not list an alias chosen for (c) argument again in (g) note when its note contains the query', () => {
+    const document = ['yt https://y.example/?q=%s \\ yt beta search', 'other https://o.example/ \\ yt beta'];
+    expect(list(document, 'yt beta')).toEqual(['argument yt <beta>', 'note other']);
+  });
+});
+
+describe('match spans (firstMatchSpan, rowMatch)', () => {
+  test('maps lowercased offsets back through code points so case-expanding Unicode and surrogate pairs stay aligned', () => {
+    const text = 'İSTANBUL';
+    const span = firstMatchSpan(text, 'tan');
+    expect(span).toEqual({ start: 2, end: 5 });
+    expect(text.slice(span!.start, span!.end)).toBe('TAN');
+
+    expect(firstMatchSpan('İa', 'i')).toEqual({ start: 0, end: 1 });
+    expect(firstMatchSpan('İa', '\u0307')).toEqual({ start: 0, end: 1 });
+    const emoji = '😀abc';
+    const emojiSpan = firstMatchSpan(emoji, 'ab');
+    expect(emoji.slice(emojiSpan!.start, emojiSpan!.end)).toBe('ab');
+    expect(firstMatchSpan('a', 'İ'.repeat(268_435_445))).toBeUndefined();
+  });
+
+  test('selects the matched field and span for each SearchRow group', () => {
+    const document = [
+      'mail https://m.example/ \\ mail note',
+      'yt https://y.example/?q=%s',
+      'hr https://h.example/ \\ payroll',
+      'dev https://dev.example/pay',
+    ];
+    expect(rowMatch(rows(document, 'mail')[0]!, 'mail')).toEqual({ field: 'name', span: { start: 0, end: 4 } });
+    expect(rowMatch(rows(document, 'yt cat')[0]!, 'yt cat')).toEqual({ field: 'name', span: { start: 0, end: 2 } });
+    expect(rowMatch(rows(document, 'pay')[0]!, 'pay')).toEqual({ field: 'note', span: { start: 0, end: 3 } });
+    expect(rowMatch(rows(document, 'pay')[1]!, 'pay')).toEqual({ field: 'url', span: { start: 20, end: 23 } });
+    expect(rowMatch(rows(document, 'pay')[2]!, 'pay')).toBeUndefined();
+    expect(rowMatch(rows(document, '')[0]!, '')).toBeUndefined();
   });
 });
