@@ -11,6 +11,7 @@ interface TextEditorStatusProps {
   openerTab?: { url?: string };
   caret: CaretPosition;
   showDirty: boolean;
+  restoredDraft: boolean;
   importedFileName: string | null;
   discarding: boolean;
   onDiscard(): void;
@@ -28,6 +29,7 @@ export function TextEditorStatus({
   openerTab,
   caret,
   showDirty,
+  restoredDraft,
   importedFileName,
   discarding,
   onDiscard,
@@ -59,7 +61,7 @@ export function TextEditorStatus({
       </div>
       {showDirty && (
         <div className="text-view-dirty">
-          <span className="text-view-dirty-label">{dirtyLabel(importedFileName)}</span>
+          <span className="text-view-dirty-label">{dirtyLabel(importedFileName, restoredDraft)}</span>
           <button
             type="button"
             className="settings-button settings-button-destructive text-view-discard"
@@ -68,7 +70,7 @@ export function TextEditorStatus({
             onFocus={() => onFocus('discard')}
             onBlur={() => onFocus(null)}
           >
-            Discard changes
+            {restoredDraft ? 'Discard' : 'Discard changes'}
           </button>
         </div>
       )}

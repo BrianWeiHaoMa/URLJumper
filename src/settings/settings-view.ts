@@ -6,6 +6,8 @@
 // hosts show their own Text view on a line when the List view asks (`showTextView`), and let the view shown
 // ask before another is shown in its place (`guardSwitch`).
 import type { ComponentType } from 'react';
+import type { DraftName } from '../draft';
+import { draftInFragment, type DraftTransferRequest } from './session-draft';
 
 /** A host's request to select 1-based `line` in the Text view; each accepted navigation carries a fresh `id`. */
 export interface CaretLineRequest {
@@ -14,14 +16,17 @@ export interface CaretLineRequest {
 }
 
 /**
- * Hooks the active settings view registers with the popup host before handing off to a tab or closing on
- * Escape (G19, G31): each awaits any pending draft flush and can supply the active line or decline the exit.
+ * Hooks the active settings view registers with the popup host before handing off to a tab, going back,
+ * or closing on Escape (G19, G31): each awaits any pending draft flush and can supply the active line /
+ * kept draft identity or decline the exit (passing a `proceed` callback when the user confirms leaving).
  */
 export interface SettingsExitHooks {
-  /** Runs before *Open in tab*; returns `{ line }` to hand off or `false` to cancel the handoff. */
-  beforeOpenInTab?(): Promise<{ line?: number } | false>;
-  /** Runs before popup-closing Escape; returns `false` to keep the popup open. */
-  beforeClose?(): Promise<boolean>;
+  /** Runs before *Open in tab*; returns `{ line, draft }` to hand off or `false` if a prompt is shown. */
+  beforeOpenInTab?(proceedWithoutDraft: (line?: number) => void): Promise<{ line?: number; draft?: DraftName } | false>;
+  /** Runs before popup `Back`; returns `false` if a prompt is shown (which invokes `proceed` on confirmation). */
+  beforeBack?(proceed: () => void): Promise<boolean>;
+  /** Runs before popup-closing Escape; returns `false` if a prompt is shown (which invokes `proceed` on confirmation). */
+  beforeClose?(proceed: () => void): Promise<boolean>;
 }
 
 export interface SettingsViewProps {
@@ -52,8 +57,12 @@ export interface SettingsViewProps {
    * The Text view's asks before a switch to the List view over unsaved changes (G19).
    */
   guardSwitch?(guard: SwitchGuard | null): void;
-  /** Given by the popup host: the view registers hooks to run before *Open in tab* or popup-closing Escape. */
+  /** Given by the popup host: the view registers hooks to run before *Open in tab*, Back, or popup-closing Escape. */
   registerExitHooks?(hooks: SettingsExitHooks | null): void;
+  /** Given by the options page: a same-session draft transfer carried by *Open in tab*, applied once per `id`. */
+  transferDraft?: DraftTransferRequest;
+  /** Given by the options page: enables native `beforeunload` warning only while Chrome failed to keep a draft. */
+  warnOnUnload?: boolean;
 }
 
 /** What a view asks before its host shows another view in its place (G19). */
@@ -94,13 +103,26 @@ export function lineInFragment(hash: string): number | undefined {
   return number >= 1 ? number : undefined;
 }
 
-/** The fragment that opens the options page on the view `id`, and for the Text view with its caret on `line` when given. */
-export function settingsFragment(id: string, line?: number): string {
-  return `#${new URLSearchParams({ view: id, ...(line === undefined ? {} : { line: `${line}` }) })}`;
+/** The fragment that opens the options page on the view `id`, and for the Text view with its caret on `line` and optional transient draft transfer identity. */
+export function settingsFragment(id: string, line?: number, draft?: DraftName): string {
+  const params: Record<string, string> = { view: id };
+  if (line !== undefined) params.line = `${line}`;
+  if (id === 'text' && draft !== undefined) {
+    params.draftView = draft.view;
+    params.draftNumber = `${draft.number}`;
+  }
+  return `#${new URLSearchParams(params)}`;
 }
 
-/** The parsed destination for an options-page fragment: `line` applies only when the target view is `text`. */
-export function settingsDestination<V extends { id: string }>(hash: string, views: readonly [V, ...V[]]): { view: V; line: number | undefined } {
+/** The parsed destination for an options-page fragment: `line` and `draft` apply only when the target view is `text`. */
+export function settingsDestination<V extends { id: string }>(
+  hash: string,
+  views: readonly [V, ...V[]],
+): { view: V; line: number | undefined; draft: DraftName | undefined } {
   const view = viewInFragment(hash, views);
-  return { view, line: view.id === 'text' ? lineInFragment(hash) : undefined };
+  return {
+    view,
+    line: view.id === 'text' ? lineInFragment(hash) : undefined,
+    draft: view.id === 'text' ? draftInFragment(hash) : undefined,
+  };
 }

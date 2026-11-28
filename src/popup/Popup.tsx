@@ -111,8 +111,8 @@ export function Popup() {
   // since a held Enter's repeats can arrive before the popup draws the pending state.
   const jumpPending = useRef(false);
   const loadExamplePending = useRef(false);
-  const beforeClose = useRef<(() => Promise<boolean>) | null>(null);
-  const registerBeforeClose = useCallback((hook: (() => Promise<boolean>) | null) => {
+  const beforeClose = useRef<((proceed: () => void) => Promise<boolean>) | null>(null);
+  const registerBeforeClose = useCallback((hook: ((proceed: () => void) => Promise<boolean>) | null) => {
     beforeClose.current = hook;
   }, []);
   const closing = useRef(false);
@@ -179,14 +179,13 @@ export function Popup() {
         return;
       }
       closing.current = true;
-      void hook().then(
+      void hook(() => window.close()).then(
         (shouldClose) => {
           closing.current = false;
           if (shouldClose) window.close();
         },
         () => {
           closing.current = false;
-          window.close();
         },
       );
     } else if (state.view.kind !== 'search') return;

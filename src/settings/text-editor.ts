@@ -4,11 +4,8 @@
 import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { documentErrors, type DocumentError } from '../document/grammar';
 import { storedLineAtTextAreaOffset, textAreaCaretPosition, textAreaLineRange } from '../document/lines';
-import { documentHolds, isDraft, type Draft } from '../draft';
-import { readMappings } from '../stored-document';
 import { COPY_TAB_URL_SAYS } from './copy-tab-url';
 import type { DraftKeeping } from './draft-keeping';
-import type { CaretLineRequest, SettingsExitHooks } from './settings-view';
 
 /** Debounce interval before live error revalidation runs while validation errors are shown. */
 export const LIVE_REVALIDATE_MS = 150;
@@ -49,9 +46,10 @@ export function isTextDirty(keeper: DraftKeeping | null, storedText: string): bo
   return keeper?.unsaved(storedText) === true;
 }
 
-/** Label describing unsaved edits or an unsaved imported file. */
-export function dirtyLabel(importedFileName: string | null): string {
-  return importedFileName !== null ? `Imported ${importedFileName} — not saved` : 'Unsaved changes';
+/** Label describing unsaved edits, a restored same-session draft, or an unsaved imported file. */
+export function dirtyLabel(importedFileName: string | null, restoredDraft = false): string {
+  if (importedFileName !== null) return `Imported ${importedFileName} — not saved`;
+  return restoredDraft ? 'Unsaved draft restored' : 'Unsaved changes';
 }
 
 /**
@@ -329,106 +327,4 @@ export function useTextEditorErgonomics({
     showErrorLine,
     discardOwnChanges,
   };
-}
-
-interface TextViewHandoffsOptions {
-  caretLine: CaretLineRequest | undefined;
-  appliedCaretId: RefObject<number>;
-  registerExitHooks?: (hooks: SettingsExitHooks | null) => void;
-  textArea: RefObject<HTMLTextAreaElement | null>;
-  keeping: RefObject<DraftKeeping | null>;
-  stored: RefObject<string>;
-  loadedText: RefObject<string | null>;
-  everLoaded: RefObject<boolean>;
-  mounted: RefObject<boolean>;
-  hasKeptOffer(): boolean;
-  hasBlockingQuestion(): boolean;
-  onForeignDraft(draft: Draft): void;
-  syncCaret(): void;
-}
-
-/**
- * Owns TextView's popup exit hooks (`beforeOpenInTab`, `beforeClose`) and live `caretLine` request
- * application, including checking for a foreign kept draft when a clean mounted TextView receives a
- * navigation request.
- */
-export function useTextViewHandoffs({
-  caretLine,
-  appliedCaretId,
-  registerExitHooks,
-  textArea,
-  keeping,
-  stored,
-  loadedText,
-  everLoaded,
-  mounted,
-  hasKeptOffer,
-  hasBlockingQuestion,
-  onForeignDraft,
-  syncCaret,
-}: TextViewHandoffsOptions) {
-  const pendingCaret = useRef<CaretLineRequest | null>(caretLine !== undefined && caretLine.id !== appliedCaretId.current ? caretLine : null);
-
-  const applyPendingCaret = (area: HTMLTextAreaElement): boolean => {
-    const req = pendingCaret.current;
-    if (req === null) return false;
-    appliedCaretId.current = req.id;
-    pendingCaret.current = null;
-    selectEditorLine(area, req.line, loadedText.current, keeping.current, stored.current);
-    syncCaret();
-    return true;
-  };
-
-  useEffect(() => {
-    if (caretLine === undefined || caretLine.id === appliedCaretId.current) return;
-    pendingCaret.current = caretLine;
-    const area = textArea.current;
-    if (area === null || !everLoaded.current || hasBlockingQuestion()) return;
-    if (!isCleanEditorText(area, loadedText.current, keeping.current, stored.current)) {
-      applyPendingCaret(area);
-      return;
-    }
-    let cancelled = false;
-    void chrome.storage.local.get(['mappings', 'draft']).then(
-      (items) => {
-        if (cancelled || !mounted.current || pendingCaret.current?.id !== caretLine.id) return;
-        const currentArea = textArea.current;
-        if (currentArea === null || hasBlockingQuestion()) return;
-        const storedText = readMappings(items.mappings);
-        const draft = isDraft(items.draft) ? items.draft : undefined;
-        if (draft !== undefined && !documentHolds(storedText, draft.text) && isCleanEditorText(currentArea, loadedText.current, keeping.current, storedText)) {
-          stored.current = storedText;
-          onForeignDraft(draft);
-          return;
-        }
-        applyPendingCaret(currentArea);
-      },
-      () => {
-        if (!cancelled && mounted.current && pendingCaret.current?.id === caretLine.id && textArea.current !== null && !hasBlockingQuestion()) {
-          applyPendingCaret(textArea.current);
-        }
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [caretLine]);
-
-  useEffect(() => {
-    registerExitHooks?.({
-      beforeOpenInTab: async () => {
-        await keeping.current?.flush();
-        const area = textArea.current;
-        if (area === null || !everLoaded.current || hasKeptOffer()) return {};
-        return { line: activeEditorLine(area, loadedText.current, keeping.current, stored.current) };
-      },
-      beforeClose: async () => {
-        await keeping.current?.flush();
-        return true;
-      },
-    });
-    return () => registerExitHooks?.(null);
-  }, [registerExitHooks]);
-
-  return { applyPendingCaret };
 }

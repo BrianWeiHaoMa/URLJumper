@@ -151,9 +151,10 @@ test("Import while this view's Save awaits its reply waits for it: the Save stor
   expect((await extension.readStorage()).mappings).toBe(typed);
   await nav(view.page, 'Preferences').click();
   await nav(view.page, 'Text').click();
-  await expect(view.keptOffer).toBeVisible();
+  await expect(view.area).toBeEditable();
+  await expect(view.keptOffer).toHaveCount(0);
+  await expect(view.dirtyLabel).toHaveText('Unsaved draft restored');
   await checkAccessibilityInBothSchemes(view.page);
-  await view.resume.click();
   await expect(view.area).toHaveValue(SHOWN);
 });
 
@@ -346,7 +347,7 @@ test("a file imported before another window names a page is not saved over that 
   await checkAccessibilityInBothSchemes(page);
 });
 
-test("Import's text is taken once: edited and left for Preferences, the Text view shown again offers the edit, and resumes it", async ({ extension }) => {
+test("Import's text is taken once: edited and left for Preferences, the Text view shown again in the same session resumes it directly", async ({ extension }) => {
   await extension.seedStorage({ mappings: DOC });
   const page = await optionsPage(extension);
   await importFile(page, 'mappings.txt', FILE);
@@ -356,11 +357,9 @@ test("Import's text is taken once: edited and left for Preferences, the Text vie
   await nav(page, 'Preferences').click();
   await checkAccessibilityInBothSchemes(page);
   await nav(page, 'Text').click();
-  await checkAccessibilityInBothSchemes(page);
-  await expect(view.keptOffer).toBeVisible();
-  await expect(view.area).toHaveValue(DOC);
-  await checkAccessibilityInBothSchemes(page);
-  await view.resume.click();
+  await expect(view.area).toBeEditable();
+  await expect(view.keptOffer).toHaveCount(0);
+  await expect(view.dirtyLabel).toHaveText('Unsaved draft restored');
   await expect(view.area).toHaveValue(`${SHOWN}more  https://more/\n`);
   expect((await extension.readStorage()).mappings).toBe(DOC);
   await checkAccessibilityInBothSchemes(page);

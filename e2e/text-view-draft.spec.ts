@@ -153,7 +153,7 @@ test("typed in the popup's Text view, the draft is stored with its base, the edi
   expect(await storedDraft(extension.worker)).toEqual(draft);
 });
 
-test('leaving the Text view by Back or for Preferences within 300 ms of the last keystroke keeps it, and the Text view opened again at once offers it', async ({ extension, site }) => {
+test('leaving the Text view by Back or for Preferences within 300 ms of the last keystroke keeps it, and the Text view opened again in the same session resumes it directly', async ({ extension, site }) => {
   // The last draft set lands a second after the view is left, well after it is opened again.
   await slowWorkerReads(extension.worker, 'draft', 1_000);
   for (const leave of ['Back', 'Preferences'] as const) {
@@ -162,18 +162,22 @@ test('leaving the Text view by Back or for Preferences within 300 ms of the last
     const view = await textViewInPopup(popup);
     await typeAtEnd(view, 'xy');
     if (leave === 'Back') await popup.getByRole('button', { name: 'Back' }).click();
-    else await popup.getByRole('navigation', { name: 'Settings views' }).getByRole('button', { name: 'Preferences' }).click();
-    // Opened again at once, it reads the draft only once the one it left has landed.
+    else {
+      await popup.getByRole('navigation', { name: 'Settings views' }).getByRole('button', { name: 'Preferences' }).click();
+      await expect(popup.getByRole('listbox', { name: 'Search order' })).toBeVisible();
+    }
+    // Opened again at once in the same popup session, it resumes directly with its restored-draft notice.
     const again =
       leave === 'Back'
-        ? await textViewInPopup(popup, 'offering')
+        ? await textViewInPopup(popup, 'editable')
         : await (async () => {
             await popup.getByRole('navigation', { name: 'Settings views' }).getByRole('button', { name: 'Text' }).click();
-            await expect(textView(popup).keptOffer).toBeVisible();
+            await expect(textView(popup).area).toBeEditable();
             return textView(popup);
           })();
     expect((await storedDraft(extension.worker))?.text, leave).toBe(`${DOC}xy`);
-    await again.resume.click();
+    await expect(again.keptOffer, leave).toHaveCount(0);
+    await expect(again.dirtyLabel, leave).toHaveText('Unsaved draft restored');
     await expect(again.area, leave).toHaveValue(`${DOC}xy`);
     await popup.close();
     await page.close();

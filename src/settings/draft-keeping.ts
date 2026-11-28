@@ -67,6 +67,8 @@ export interface DraftKeeping {
   unsaved(stored: string): boolean;
   /** The unsaved change `unsaved` speaks of, with its base and when it was made; undefined when there is none. */
   unsavedEdit(stored: string): Edit | undefined;
+  /** The `{ view, number }` of the view's currently kept or held draft, or undefined when none is held. */
+  keptName(): DraftName | undefined;
   /**
    * The text area holds the stored document, which the view's Save just stored or a read just loaded over a text
    * with no change since the last load: nothing is unsaved, and each draft the view holds goes.
@@ -109,7 +111,11 @@ export type Edit = { text: string; base: string; time: number };
  * told Chrome's message when the worker did not store the view's draft, and null once it did, or once there
  * is nothing to keep; `readAgain` makes a read of the stored document, whose answer the view gives `storedRead`.
  */
-export function keepDraft(notKept: (message: string | null) => void, readAgain: () => void): DraftKeeping {
+export function keepDraft(
+  notKept: (message: string | null) => void,
+  readAgain: () => void,
+  onKept?: (name: DraftName | null) => void,
+): DraftKeeping {
   const view = crypto.randomUUID();
   let number = 0;
   // The change not yet sent, with the time it was made in the page: the edit's time, never the sending's.
@@ -145,6 +151,7 @@ export function keepDraft(notKept: (message: string | null) => void, readAgain: 
     if (reply.kind === 'done') {
       held = [name];
       notKept(null);
+      onKept?.({ ...name });
       return true;
     }
     // Sent again with the next change or before Save, never in a loop while Chrome refuses it.
@@ -191,6 +198,7 @@ export function keepDraft(notKept: (message: string | null) => void, readAgain: 
     const names = held;
     held = [];
     notKept(null);
+    onKept?.(null);
     for (const name of names) void discardDraft(name);
   };
 
@@ -210,13 +218,24 @@ export function keepDraft(notKept: (message: string | null) => void, readAgain: 
       else if (latest) readAgain();
     },
     holds(draft) {
-      held = [{ view: draft.view, number: draft.number }];
-      currentName = held[0];
+      clearTimeout(timer);
+      timer = undefined;
+      unsent = null;
+      lettings++;
+      const name = { view: draft.view, number: draft.number };
+      held = [name];
+      currentName = name;
       current = { text: draft.text, base: draft.base, time: draft.time };
       edits++;
+      notKept(null);
+      onKept?.(name);
     },
     unsaved: (stored) => unsavedEdit(stored) !== undefined,
     unsavedEdit,
+    keptName: () =>
+      currentName !== undefined && held.some((item) => item.view === currentName!.view && item.number === currentName!.number)
+        ? { ...currentName }
+        : undefined,
     settled() {
       letGo();
     },
@@ -266,6 +285,7 @@ export function keepDraft(notKept: (message: string | null) => void, readAgain: 
         currentName = undefined;
         ownRemoved = true;
         notKept(null);
+        onKept?.(null);
         return { kind: 'discarded' };
       });
     },

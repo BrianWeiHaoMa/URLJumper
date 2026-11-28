@@ -83,7 +83,7 @@ test('Open in tab flushes sub-300ms edits, carries TextView active line (includi
   await options.close();
 
   // Dirty sub-300ms edit on line 3: Open in tab flushes draft before handing off with line=3,
-  // and OptionsPage shows DraftOffer then selects line 3 once resumed.
+  // and OptionsPage resumes directly with "Unsaved draft restored" and line 3 selected.
   await extension.seedStorage({ mappings: DOC });
   const { popup: dirtyPopup } = await popupOnNewPage(extension, site);
   const dirtyView = await textViewInPopup(dirtyPopup);
@@ -97,12 +97,13 @@ test('Open in tab flushes sub-300ms edits, carries TextView active line (includi
   await closingPopup(dirtyPopup, () => dirtyPopup.getByRole('button', { name: 'Open in tab' }).click());
   const dirtyOptions = await openedDirty;
   await expect(dirtyOptions).toHaveURL(extension.url('options.html#view=text&line=3'));
-  const offeredView = textView(dirtyOptions);
-  await expect(offeredView.keptOffer).toBeVisible();
+  const restoredView = textView(dirtyOptions);
+  await expect(restoredView.area).toBeEditable();
+  await expect(restoredView.keptOffer).toHaveCount(0);
+  await expect(restoredView.dirtyLabel).toHaveText('Unsaved draft restored');
+  await expect(restoredView.discard).toBeVisible();
   expect((await storedDraft(extension.worker))?.text).toContain('my-docs');
-  await offeredView.resume.click();
-  await expect(offeredView.area).toBeEditable();
-  await expect.poll(() => caret(offeredView.area)).toMatchObject({ focused: true, line: 3, wholeLine: true });
+  await expect.poll(() => caret(restoredView.area)).toMatchObject({ focused: true, line: 3, wholeLine: true });
   await checkAccessibilityInBothSchemes(dirtyOptions);
 });
 
@@ -185,7 +186,7 @@ test('Open in tab and Open in text reuse an open same-window options tab (includ
   await expect(options.area).toBeEditable();
   await expect.poll(() => caret(options.area)).toMatchObject({ focused: true, line: 2, wholeLine: true });
 
-  // 5b. Dirty popup Open in tab into an already-open clean TextView offers the flushed draft and selects line 3 once resumed.
+  // 5b. Dirty popup Open in tab into an already-open clean TextView resumes the flushed draft directly and selects line 3.
   await expect(options.area).toBeEditable();
   const { popup: popupCleanTab } = await popupOnNewPage(extension, site, 'Clean tab foreign draft');
   const popupText = await textViewInPopup(popupCleanTab);
@@ -197,11 +198,11 @@ test('Open in tab and Open in text reuse an open same-window options tab (includ
   await popupCleanTab.keyboard.type('reused-');
   await closingPopup(popupCleanTab, () => popupCleanTab.getByRole('button', { name: 'Open in tab' }).click());
   await expect(options.page).toHaveURL(extension.url('options.html#view=text&line=3'));
-  await expect(options.keptOffer).toBeVisible();
-  await options.resume.click();
   await expect(options.area).toBeEditable();
+  await expect(options.keptOffer).toHaveCount(0);
+  await expect(options.dirtyLabel).toHaveText('Unsaved draft restored');
   await expect.poll(() => caret(options.area)).toMatchObject({ focused: true, line: 3, wholeLine: true });
-  await options.discardChanges.click();
+  await options.discard.click();
   await expect(options.area).toHaveValue(DOC);
 
   // 6. Another browser window with options.html open is left untouched when the popup opens in its own window.

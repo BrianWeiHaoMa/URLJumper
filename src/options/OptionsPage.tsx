@@ -7,7 +7,9 @@
 // *Add mapping*, the Text view's *Import…* and *Export…*). It shows the stored theme live, as the popup does. It
 // holds none of the views' logic.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { DraftName } from '../draft';
 import { followStoredTheme } from '../preferences';
+import { hasTransientFragmentParams, type DraftTransferRequest } from '../settings/session-draft';
 import {
   settingsDestination,
   settingsFragment,
@@ -18,7 +20,7 @@ import {
 import { SettingsNav } from '../settings/SettingsNav';
 import { SETTINGS_VIEWS, TEXT_VIEW } from '../settings/views';
 
-type Destination = { view: SettingsView; line: number | undefined };
+type Destination = { view: SettingsView; line: number | undefined; draft: DraftName | undefined };
 
 export function OptionsPage() {
   const initial = useRef<Destination | null>(null);
@@ -30,8 +32,20 @@ export function OptionsPage() {
   const [caretLine, setCaretLine] = useState<CaretLineRequest | undefined>(() =>
     initial.current!.line === undefined ? undefined : { line: initial.current!.line, id: 1 },
   );
-  // Last accepted canonical hash (kept untouched on initial mount so bare `options.html` stays bare until switched).
-  const currentHash = useRef(location.hash);
+  const transferId = useRef(initial.current.draft === undefined ? 0 : 1);
+  const [transferDraft, setTransferDraft] = useState<DraftTransferRequest | undefined>(() =>
+    initial.current!.draft === undefined ? undefined : { draft: initial.current!.draft, id: 1 },
+  );
+  // Last accepted canonical hash (kept untouched on initial mount when bare, while stripping transient handoff params).
+  const initialCanonical = hasTransientFragmentParams(location.hash)
+    ? settingsFragment(initial.current.view.id, initial.current.view.id === TEXT_VIEW.id ? initial.current.line : undefined)
+    : location.hash;
+  const currentHash = useRef(initialCanonical);
+  useEffect(() => {
+    if (location.hash !== currentHash.current) {
+      history.replaceState(null, '', currentHash.current || location.pathname + location.search);
+    }
+  }, []);
   // Where in the header the view shown puts its own controls, once drawn.
   const [viewControls, setViewControls] = useState<HTMLElement | null>(null);
   // What the view shown asks before another is shown in its place, as it registered it (G19).
@@ -54,11 +68,15 @@ export function OptionsPage() {
   };
 
   const requestDestination = (destination: Destination, source: 'nav' | 'hashchange') => {
-    const { view, line } = destination;
+    const { view, line, draft } = destination;
     const canonical = settingsFragment(view.id, view.id === TEXT_VIEW.id ? line : undefined);
     if (view === shownRef.current) {
       currentHash.current = canonical;
       syncHash(canonical);
+      if (view.id === TEXT_VIEW.id && draft !== undefined) {
+        transferId.current += 1;
+        setTransferDraft({ draft, id: transferId.current });
+      }
       if (view.id === TEXT_VIEW.id && line !== undefined) {
         caretId.current += 1;
         setCaretLine({ line, id: caretId.current });
@@ -70,6 +88,10 @@ export function OptionsPage() {
       switched.current = true;
       currentHash.current = canonical;
       syncHash(canonical);
+      if (view.id === TEXT_VIEW.id && draft !== undefined) {
+        transferId.current += 1;
+        setTransferDraft({ draft, id: transferId.current });
+      } else setTransferDraft(undefined);
       if (view.id === TEXT_VIEW.id && line !== undefined) {
         caretId.current += 1;
         setCaretLine({ line, id: caretId.current });
@@ -94,8 +116,8 @@ export function OptionsPage() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  const show = (view: SettingsView) => requestDestination({ view, line: undefined }, 'nav');
-  const showTextView = (line: number) => requestDestination({ view: TEXT_VIEW, line }, 'nav');
+  const show = (view: SettingsView) => requestDestination({ view, line: undefined, draft: undefined }, 'nav');
+  const showTextView = (line: number) => requestDestination({ view: TEXT_VIEW, line, draft: undefined }, 'nav');
   const { View } = shown;
 
   return (
@@ -108,7 +130,14 @@ export function OptionsPage() {
         </div>
       </header>
       <section className="options-view" aria-label={shown.title}>
-        <View headerControls={viewControls} caretLine={caretLine} showTextView={showTextView} guardSwitch={guardSwitch} />
+        <View
+          headerControls={viewControls}
+          caretLine={caretLine}
+          transferDraft={transferDraft}
+          warnOnUnload
+          showTextView={showTextView}
+          guardSwitch={guardSwitch}
+        />
       </section>
     </main>
   );

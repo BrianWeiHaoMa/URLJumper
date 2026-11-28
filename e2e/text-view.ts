@@ -40,6 +40,13 @@ export function textView(page: Page) {
     saveAndSwitch: page.getByRole('button', { name: 'Save and switch', exact: true }),
     keepAndSwitch: page.getByRole('button', { name: 'Keep the draft and switch', exact: true }),
     stay: page.getByRole('button', { name: 'Stay', exact: true }),
+    /** The question an exit asks when Chrome could not keep the draft or another view superseded it. */
+    unkeptExit: page.getByRole('region', { name: 'Leave without keeping unsaved text?' }),
+    leaveWithoutKeeping: page.getByRole('button', { name: 'Leave without keeping', exact: true }),
+    /** The question a dirty reused OptionsPage TextView asks before replacing its text with a popup draft. */
+    transferConflict: page.getByRole('region', { name: 'Replace unsaved text with popup draft?' }),
+    keepTabText: page.getByRole('button', { name: "Keep this tab's text", exact: true }),
+    replaceWithPopupDraft: page.getByRole('button', { name: 'Replace with popup draft', exact: true }),
   };
 }
 

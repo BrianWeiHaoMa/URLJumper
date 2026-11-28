@@ -2,6 +2,7 @@
 // Composition, "Settings views"): focuses and updates an `options.html` tab already open in the invoking
 // window instead of opening duplicates, leaving other windows' settings tabs untouched, using only
 // `chrome.runtime.getContexts({ contextTypes: ['TAB'] })` (no extra permission).
+import { draftInFragment } from './session-draft';
 import { lineInFragment } from './settings-view';
 
 let repeatedJump = 0;
@@ -50,7 +51,7 @@ export function chooseOptionsTab(
  * re-applies the line jump before canonicalizing `location.hash` back to `fragment`.
  */
 export function tabUpdateUrl(existingUrl: string | undefined, url: string, fragment: string): string {
-  if (existingUrl !== url || lineInFragment(fragment) === undefined) return url;
+  if (existingUrl !== url || (lineInFragment(fragment) === undefined && draftInFragment(fragment) === undefined)) return url;
   repeatedJump += 1;
   return `${url}&jump=${repeatedJump}`;
 }

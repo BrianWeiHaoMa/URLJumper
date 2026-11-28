@@ -18,6 +18,7 @@ import {
   SETTINGS_HOSTS,
   slowWorkerReads,
   test,
+  textView,
   textViewIn,
   typeAtEnd,
 } from './extension.ts';
@@ -209,12 +210,19 @@ test('Import over unsaved text focuses Keep first so reflexive Enter preserves e
   await expect(view.area).toHaveValue(typed);
   await expect(view.area).toBeEditable();
 
-  // Reopen Text view to verify Discard on kept draft offer also carries alert styling.
+  // Reopen Text view in the same session: restored-draft Discard carries alert styling, and a new tab's DraftOffer Discard does too.
   await page.getByRole('navigation', { name: 'Settings views' }).getByRole('button', { name: 'Preferences', exact: true }).click();
   await page.getByRole('navigation', { name: 'Settings views' }).getByRole('button', { name: 'Text', exact: true }).click();
-  await expect(view.keptOffer).toBeVisible();
+  await expect(view.area).toBeEditable();
+  await expect(view.dirtyLabel).toHaveText('Unsaved draft restored');
   await expectAlertColor(page, view.discard);
   await check();
+  const tab = await extension.context.newPage();
+  await tab.goto(extension.url('options.html#view=text'));
+  const tabView = textView(tab);
+  await expect(tabView.keptOffer).toBeVisible();
+  await expectAlertColor(tab, tabView.discard);
+  await tab.close();
 });
 
 test('Reset learned order disables when usage is empty and writes nothing', async ({ extension, site }) => {

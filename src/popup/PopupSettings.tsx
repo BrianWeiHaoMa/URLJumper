@@ -7,6 +7,7 @@
 // shown in its place. It opens on the view chosen in Preferences, Preferences unless another was chosen. It
 // holds none of the views' logic.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { DraftName } from '../draft';
 import type { PopupSettingsView } from '../preferences';
 import { chromeMessage } from '../requests';
 import { openOptionsTab } from '../settings/open-options-tab';
@@ -31,8 +32,8 @@ interface PopupSettingsProps {
   tabId: number | undefined;
   /** The view the settings open on, as stored when they opened: a later choice shows the next time. */
   opensOn: PopupSettingsView;
-  /** Registers a pre-close hook for popup-closing Escape (e.g. flushing pending Text drafts). */
-  registerBeforeClose(hook: (() => Promise<boolean>) | null): void;
+  /** Registers a pre-close hook for popup-closing Escape (e.g. flushing pending Text drafts and guarding unkept edits). */
+  registerBeforeClose(hook: ((proceed: () => void) => Promise<boolean>) | null): void;
   /** Returns to search, or to the first-run state while the document is empty. */
   onBack(): void;
 }
@@ -63,6 +64,7 @@ export function PopupSettings({ tabUrl, windowId, tabId, opensOn, registerBefore
   );
   useEffect(() => () => registerBeforeClose(null), [registerBeforeClose]);
   const openingInTab = useRef(false);
+  const backing = useRef(false);
 
   // The focus goes to the view's first control as it is shown, never to nothing (G32): while the view has none
   // yet, as the List view before its first read, and the control that had it went with the view left, as the
@@ -89,14 +91,40 @@ export function PopupSettings({ tabUrl, windowId, tabId, opensOn, registerBefore
     setShown(TEXT_VIEW);
   };
 
-  const openInTab = async () => {
+  const handleBack = async () => {
+    if (backing.current || openingInTab.current) return;
+    backing.current = true;
+    try {
+      const canLeave = (await exitHooks.current?.beforeBack?.(onBack)) ?? true;
+      if (canLeave) onBack();
+    } finally {
+      backing.current = false;
+    }
+  };
+
+  const launchTab = async (line?: number, draft?: DraftName) => {
     if (openingInTab.current) return;
     openingInTab.current = true;
     setMessage(null);
     try {
-      const handoff = await exitHooks.current?.beforeOpenInTab?.();
+      const fragment = settingsFragment(shown.id, shown.id === TEXT_VIEW.id ? line : undefined, shown.id === TEXT_VIEW.id ? draft : undefined);
+      await openOptionsTab(fragment, { windowId, activeTabId: tabId });
+      window.close();
+    } catch (error: unknown) {
+      setMessage(`Settings did not open in a tab. Chrome said: ${chromeMessage(error)}`);
+    } finally {
+      openingInTab.current = false;
+    }
+  };
+
+  const openInTab = async () => {
+    if (openingInTab.current || backing.current) return;
+    openingInTab.current = true;
+    setMessage(null);
+    try {
+      const handoff = await exitHooks.current?.beforeOpenInTab?.((line) => void launchTab(line));
       if (handoff === false) return;
-      const fragment = settingsFragment(shown.id, shown.id === TEXT_VIEW.id ? handoff?.line : undefined);
+      const fragment = settingsFragment(shown.id, shown.id === TEXT_VIEW.id ? handoff?.line : undefined, shown.id === TEXT_VIEW.id ? handoff?.draft : undefined);
       await openOptionsTab(fragment, { windowId, activeTabId: tabId });
       window.close();
     } catch (error: unknown) {
@@ -119,7 +147,7 @@ export function PopupSettings({ tabUrl, windowId, tabId, opensOn, registerBefore
   return (
     <main className="popup" ref={layout.root}>
       <header className="settings-bar">
-        <button type="button" className="settings-bar-button" onClick={onBack} onFocus={() => setFocused('back')} onBlur={() => setFocused(null)}>
+        <button type="button" className="settings-bar-button" onClick={() => void handleBack()} onFocus={() => setFocused('back')} onBlur={() => setFocused(null)}>
           Back
         </button>
         <SettingsNav views={SETTINGS_VIEWS} shown={shown} onShow={show} onFocusView={setFocused} />

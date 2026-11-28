@@ -73,7 +73,7 @@ test('a view with nothing typed takes in another page\'s change, and a Save afte
 });
 
 for (const host of SETTINGS_HOSTS) {
-  test(`in the ${host}, text typed and typed back on a CRLF document is typing: another page's change neither loads over it nor discards its draft, which the next Text view offers`, async ({ extension, site }) => {
+  test(`in the ${host}, text typed and typed back on a CRLF document is typing: another page's change neither loads over it nor discards its draft, which the next Text view resumes`, async ({ extension, site }) => {
     const lf = 'a  https://a/\nb  https://b/\n';
     const crlf = lf.replaceAll('\n', '\r\n');
     // The other page is opened before the popup, which a tab opened later can close.
@@ -88,16 +88,17 @@ for (const host of SETTINGS_HOSTS) {
     expect(await other.send(INSERT)).toMatchObject({ kind: 'applied', line: 3 });
     await heard;
     await expect(view.area).toHaveValue(lf);
-    // Still unsaved, so a switch to the List view asks; kept, the text is offered by the Text view shown next in
-    // the same page, which reads `draft` once every draft request the page made has its reply.
+    // Still unsaved, so a switch to the List view asks; kept, the text resumes directly in the same host session,
+    // preserving its original CRLF base.
     const views = page.getByRole('navigation', { name: 'Settings views' });
     await views.getByRole('button', { name: 'List', exact: true }).click();
     await expect(view.switchQuestion).toBeVisible();
     await view.keepAndSwitch.click();
     await views.getByRole('button', { name: 'Text', exact: true }).click();
-    await expect(view.keptOffer).toBeVisible();
+    await expect(view.area).toBeEditable();
+    await expect(view.keptOffer).toHaveCount(0);
+    await expect(view.dirtyLabel).toHaveText('Unsaved draft restored');
     expect(await storedDraft(extension.worker)).toMatchObject({ text: lf, base: crlf });
-    await view.resume.click();
     await expect(view.area).toHaveValue(lf);
     // Its base is the document it was typed on: Save stores nothing over the change and offers it.
     await view.save.click();

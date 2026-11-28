@@ -84,8 +84,9 @@ for (const host of SETTINGS_HOSTS) {
     await draftLanded(extension, `${DOC}x`);
     expect(await storedDraft(extension.worker)).toMatchObject({ text: `${DOC}x`, base: DOC });
     await nav(page, 'Text').click();
-    await expect(view.keptOffer).toBeVisible();
-    await view.resume.click();
+    await expect(view.area).toBeEditable();
+    await expect(view.keptOffer).toHaveCount(0);
+    await expect(view.dirtyLabel).toHaveText('Unsaved draft restored');
     await expect(view.area).toHaveValue(`${DOC}x`);
     expect(await storedDocument(extension)).toBe(DOC);
   });
@@ -257,8 +258,9 @@ for (const host of SETTINGS_HOSTS) {
     expect(await storedDraft(extension.worker)).toMatchObject({ text: typed, base: DOC });
     expect(await storedDocument(extension)).toBe(DOC);
     await nav(page, 'Text').click();
-    await expect(view.keptOffer).toBeVisible();
-    await view.resume.click();
+    await expect(view.area).toBeEditable();
+    await expect(view.keptOffer).toHaveCount(0);
+    await expect(view.dirtyLabel).toHaveText('Unsaved draft restored');
     await expect(view.area).toHaveValue(typed);
   });
 
@@ -345,8 +347,9 @@ for (const host of SETTINGS_HOSTS) {
     await expect(view.switchQuestion).toHaveCount(0);
     await draftLanded(extension, `${DOC}x`);
     await nav(page, 'Text').click();
-    await expect(view.keptOffer).toBeVisible();
-    await view.resume.click();
+    await expect(view.area).toBeEditable();
+    await expect(view.keptOffer).toHaveCount(0);
+    await expect(view.dirtyLabel).toHaveText('Unsaved draft restored');
     await expect(view.area).toHaveValue(`${DOC}x`);
     if (host === 'popup') {
       await typeAtEnd(view, 'y');
@@ -405,9 +408,10 @@ test("on the options page, Keep the draft and switch after another Text view sav
   expect(kept).toMatchObject({ text: a, base });
   expect(kept!.time).toBeGreaterThanOrEqual(clicked);
   await nav(first.page, 'Text').click();
-  await expect(first.keptOffer).toBeVisible();
+  await expect(first.area).toBeEditable();
+  await expect(first.keptOffer).toHaveCount(0);
+  await expect(first.dirtyLabel).toHaveText('Unsaved draft restored');
   await checkAccessibilityInBothSchemes(first.page);
-  await first.resume.click();
   await expect(first.area).toHaveValue(a);
   expect(await storedDocument(extension)).toBe(b);
 });
@@ -437,7 +441,10 @@ test("on the options page, a switch to List made while Import's file waits for t
   await answeredUntil(listView(page).addMapping);
   await draftLanded(extension, imported);
   await nav(page, 'Text').click();
-  await answeredUntil(view.keptOffer);
+  await answeredUntil(view.dirtyLabel);
+  await expect(view.keptOffer).toHaveCount(0);
+  await expect(view.area).toBeEditable();
+  await expect(view.area).toHaveValue(imported);
   expect(await storedDocument(extension)).toBe(DOC);
 });
 
