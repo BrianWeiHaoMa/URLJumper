@@ -14,6 +14,11 @@ type Disposition = `${chrome.omnibox.OnInputEnteredDisposition}`;
 
 const SEARCH_KEYS = ['mappings', 'usage', 'searchOrder'];
 
+/** Clears any previous address-bar session's `omnibox` snapshot (G28, G33). */
+export function clearAddressBarRecord(): Promise<void> {
+  return enqueue(() => chrome.storage.local.remove('omnibox')).catch(() => undefined);
+}
+
 /**
  * Lists the mappings for `text`: the record first, then row 1 as the default suggestion, awaited, since later
  * Chrome ignores a default set after `suggest` for the same input (S7), then rows 2 onward to `suggest`.
@@ -30,7 +35,12 @@ export function listInAddressBar(text: string, suggest: Suggest): Promise<void> 
       kept = false;
       await chrome.storage.local.remove('omnibox').catch(() => undefined);
     }
-    await chrome.omnibox.setDefaultSuggestion({ description: list.defaultDescription });
+    try {
+      await chrome.omnibox.setDefaultSuggestion({ description: list.defaultDescription });
+    } catch {
+      await chrome.storage.local.remove('omnibox').catch(() => undefined);
+      return;
+    }
     suggest(kept ? list.suggestions : []);
   }).catch(() => undefined);
 }
@@ -42,6 +52,7 @@ export function openFromAddressBar(text: string, disposition: Disposition): Prom
   const front = chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
   return enqueue(async () => {
     const { omnibox, ...items } = await chrome.storage.local.get(['omnibox', ...SEARCH_KEYS]);
+    if (omnibox !== undefined) await chrome.storage.local.remove('omnibox').catch(() => undefined);
     const target = enteredTarget(text, readAddressBarRecord(omnibox), searchInputs(items));
     if (target === undefined) return;
     const [tab] = await front;

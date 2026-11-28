@@ -12,6 +12,7 @@ test('a record is fresh for ten seconds after it was written, and never before',
 test('only a record with a known kind, a window id, and a time is an intent', () => {
   expect(isOpenIntent({ kind: 'new-tab', windowId: 3, time: 5 })).toBe(true);
   expect(isOpenIntent({ kind: 'this-tab', windowId: 3, time: 5 })).toBe(true);
+  expect(isOpenIntent({ kind: 'this-tab', windowId: 3, time: 5, pendingRetry: true })).toBe(true);
   expect(isOpenIntent({ kind: 'name-page', windowId: 3, time: 5 })).toBe(true);
   for (const value of [
     undefined,
@@ -22,6 +23,8 @@ test('only a record with a known kind, a window id, and a time is an intent', ()
     { kind: 'new-tab', windowId: 3 },
     { kind: 'new-tab', windowId: 3.5, time: 5 },
     { kind: 'name-page', windowId: '3', time: 5 },
+    { kind: 'this-tab', windowId: 3, time: 5, pendingRetry: false },
+    { kind: 'this-tab', windowId: 3, time: 5, pendingRetry: 'true' },
   ]) {
     expect(isOpenIntent(value)).toBe(false);
   }

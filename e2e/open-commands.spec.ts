@@ -67,28 +67,32 @@ test('a command in a window without a toolbar removes its intent and opens nothi
 });
 
 test('refused for an inactive window, the intent waits and opens the popup when that window next takes focus', async ({ extension, site }) => {
-  const page = await extension.context.newPage();
-  await page.goto(site.pageUrl('Popup already open'));
-  const tab = await extension.frontTab(page);
-  const shown = await extension.clickToolbarButton(page);
-  // Its opening read of the intent is done: a record written during it would be honored, as for any fresh
-  // record naming its window, and removed.
-  await expect(shown.locator('footer')).not.toHaveText(/until the popup is ready/);
+  await extension.seedStorage({ mappings: 'mail  https://mail.example.com/\n' });
+  const focusedPage = await extension.context.newPage();
+  await focusedPage.goto(site.pageUrl('Focused window'));
+  const focusedTab = await extension.frontTab(focusedPage);
+  const opened = extension.context.waitForEvent('page');
+  const inactiveWindow = (await extension.worker.evaluate((url) => chrome.windows.create({ url, focused: false }), site.pageUrl('Inactive window')))!;
+  const inactivePage = await opened;
+  await inactivePage.waitForLoadState();
+  await extension.worker.evaluate((id) => chrome.windows.update(id, { focused: true }), focusedTab.windowId!);
+  const [inactiveTab] = await extension.worker.evaluate((windowId) => chrome.tabs.query({ active: true, windowId }), inactiveWindow.id!);
 
-  // Chrome refuses openPopup while the window's popup is open.
   const changes = await extension.watchStorage();
-  await extension.dispatchEvent('commands.onCommand', 'open-same-tab', tab);
-  await expect.poll(async () => (await changes()).length).toBe(1);
+  await extension.dispatchEvent('commands.onCommand', 'open-same-tab', inactiveTab);
+  await expect.poll(async () => (await extension.readStorage()).openIntent).toMatchObject({
+    kind: 'this-tab',
+    windowId: inactiveWindow.id,
+    pendingRetry: true,
+  });
   await settle();
-  expect(await changes()).toHaveLength(1);
-  expect(await extension.openPopups()).toBe(1);
-  const { openIntent } = await extension.readStorage();
-  expect(openIntent).toMatchObject({ kind: 'this-tab', windowId: tab.windowId });
+  expect(await extension.openPopups()).toBe(0);
+  expect((await changes()).length).toBe(2);
 
-  await shown.close();
-  await expect.poll(() => extension.openPopups()).toBe(0);
-  const popup = await extension.popupOpenedBy(() => extension.dispatchEvent('windows.onFocusChanged', tab.windowId));
-  expect(await windowOf(popup)).toBe(tab.windowId);
+  await extension.worker.evaluate((id) => chrome.windows.update(id, { focused: true }), inactiveWindow.id!);
+  const popup = await extension.popupOpenedBy(() => extension.dispatchEvent('windows.onFocusChanged', inactiveWindow.id!));
+  expect(await windowOf(popup)).toBe(inactiveWindow.id);
+  await expect(popup.locator('.chip')).toHaveText('This tab');
 });
 
 test('focus opens no popup for an intent older than ten seconds, or for another window', async ({ extension, site }) => {
@@ -97,12 +101,12 @@ test('focus opens no popup for an intent older than ten seconds, or for another 
   const { windowId } = await extension.frontTab(page);
 
   // As a refused command leaves it, written eleven seconds ago.
-  await extension.seedStorage({ openIntent: { kind: 'this-tab', windowId, time: Date.now() - 11_000 } });
+  await extension.seedStorage({ openIntent: { kind: 'this-tab', windowId, time: Date.now() - 11_000, pendingRetry: true } });
   await extension.dispatchEvent('windows.onFocusChanged', windowId);
   await settle();
   expect(await extension.openPopups()).toBe(0);
 
-  await extension.seedStorage({ openIntent: { kind: 'this-tab', windowId: windowId + 1, time: Date.now() } });
+  await extension.seedStorage({ openIntent: { kind: 'this-tab', windowId: windowId + 1, time: Date.now(), pendingRetry: true } });
   await extension.dispatchEvent('windows.onFocusChanged', windowId);
   await extension.dispatchEvent('windows.onFocusChanged', -1);
   await settle();
@@ -173,24 +177,32 @@ test('the record a popup honored is removed only while it is still that record',
 });
 
 test('a record a command writes while a popup is having its own removed stays', async ({ extension, site }) => {
-  const page = await extension.context.newPage();
-  await page.goto(site.pageUrl('Popup open while a removal runs'));
-  // The tab requests are sent from opens first, so it takes no focus from the popup later.
+  const focusedPage = await extension.context.newPage();
+  await focusedPage.goto(site.pageUrl('Focused while a removal runs'));
+  // The tab requests are sent from opens first, so it takes no focus later.
   await extension.sendRequest({ kind: 'remove-intent', windowId: 0, time: 0 });
-  const tab = await extension.frontTab(page);
-  const shown = await extension.clickToolbarButton(page);
-  await expect(shown.locator('footer')).not.toHaveText(/until the popup is ready/);
+  const focusedTab = await extension.frontTab(focusedPage);
+  const opened = extension.context.waitForEvent('page');
+  const inactiveWindow = (await extension.worker.evaluate((url) => chrome.windows.create({ url, focused: false }), site.pageUrl('Inactive target')))!;
+  const inactivePage = await opened;
+  await inactivePage.waitForLoadState();
+  await extension.worker.evaluate((id) => chrome.windows.update(id, { focused: true }), focusedTab.windowId!);
+  const [inactiveTab] = await extension.worker.evaluate((windowId) => chrome.tabs.query({ active: true, windowId }), inactiveWindow.id!);
 
-  const honored = { kind: 'this-tab', windowId: tab.windowId! + 1, time: Date.now() };
+  const honored = { kind: 'this-tab', windowId: inactiveWindow.id! + 1, time: Date.now() };
   await extension.seedStorage({ openIntent: honored });
   await slowWorkerReads(extension.worker, 'openIntent', 300);
   const removal = extension.sendRequest({ kind: 'remove-intent', windowId: honored.windowId, time: honored.time });
   await new Promise((resolve) => setTimeout(resolve, 100));
-  // Refused, since the window's popup is open: its record stays for that window.
-  await extension.dispatchEvent('commands.onCommand', 'open-same-tab', tab);
+  // Refused for the inactive window: its record stays armed for that window.
+  await extension.dispatchEvent('commands.onCommand', 'open-same-tab', inactiveTab);
   expect(await removal).toEqual({ kind: 'done' });
-  await settle();
-  expect((await extension.readStorage()).openIntent).toEqual({ kind: 'this-tab', windowId: tab.windowId, time: expect.any(Number) });
+  await expect.poll(async () => (await extension.readStorage()).openIntent).toEqual({
+    kind: 'this-tab',
+    windowId: inactiveWindow.id,
+    time: expect.any(Number),
+    pendingRetry: true,
+  });
 });
 
 test('a command that waits on the queue behind a slow request is stamped when its record is written, so its popup honors it', async ({ extension, site }) => {

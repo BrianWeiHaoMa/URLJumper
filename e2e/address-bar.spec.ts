@@ -245,10 +245,12 @@ test('contents Chrome would take for one another, or for the typed text, differ,
   const urls = ['https://ab.example/', 'https://atb.example/'];
   for (const [i, content] of contents.entries()) {
     for (const [n, entered] of [content, sanitized(content)].entries()) {
+      await bar.type('a');
       await bar.enter(entered, 'newBackgroundTab');
       await expect.poll(() => tabsAt(extension, urls[i]!), JSON.stringify(entered)).toBe(n + 1);
     }
   }
+  await bar.type('a');
   await bar.enter('a', 'newBackgroundTab');
   await expect.poll(() => tabsAt(extension, 'https://a.example/')).toBe(1);
 });
@@ -265,6 +267,7 @@ test("a row whose content Chrome trims to the typed text takes its line, whether
   const urls = ['https://nel.example/', 'https://x.example/ab'];
   for (const [i, content] of contents.entries()) {
     for (const [n, entered] of [content, sanitized(content)].entries()) {
+      await bar.type('ab');
       await bar.enter(entered, 'newBackgroundTab');
       await expect.poll(() => tabsAt(extension, urls[i]!), JSON.stringify(entered)).toBe(n + 1);
     }
@@ -273,15 +276,22 @@ test("a row whose content Chrome trims to the typed text takes its line, whether
 });
 
 test('a row opens what was shown after the document changed, and records no use of a mapping it no longer holds', async ({ extension }) => {
-  await extension.seedStorage({ mappings: 'gm https://gm.example/\ngmail https://mail.example/\n' });
+  const before = 'gm https://gm.example/\ngmail https://mail.example/\n';
+  const after = 'gm https://gm.example/new\ngmail https://mail.example/new\n';
+  await extension.seedStorage({ mappings: before });
   const bar = addressBar(extension.worker, await extension.openRequestPage());
   const shown = await bar.type('gm');
   expect(shown.suggestions.map(({ content }) => content)).toEqual(['gmail']);
-  // Another window's change; the record stays.
-  await extension.worker.evaluate(() => chrome.storage.local.set({ mappings: 'gm https://gm.example/new\ngmail https://mail.example/new\n' }));
+  // Another window's change; the active session's record stays until Enter consumes it.
+  await extension.worker.evaluate((mappings) => chrome.storage.local.set({ mappings }), after);
 
   await bar.enter('gmail', 'newBackgroundTab');
   await expect.poll(() => tabsAt(extension, 'https://mail.example/')).toBe(1);
+  expect(await usageOf(extension)).toBeUndefined();
+
+  await extension.seedStorage({ mappings: before });
+  await bar.type('gm');
+  await extension.worker.evaluate((mappings) => chrome.storage.local.set({ mappings }), after);
   await bar.enter('gm', 'newBackgroundTab');
   await expect.poll(() => tabsAt(extension, 'https://gm.example/')).toBe(1);
   expect(await usageOf(extension)).toBeUndefined();
@@ -289,17 +299,24 @@ test('a row opens what was shown after the document changed, and records no use 
 });
 
 test('Enter after the worker was stopped and started again opens the row shown before, from the stored record', async ({ extension }) => {
-  await extension.seedStorage({ mappings: 'gm https://gm.example/\ngmail https://mail.example/\ngmx https://gmx.example/\n' });
+  const before = 'gm https://gm.example/\ngmail https://mail.example/\ngmx https://gmx.example/\n';
+  const after = 'gm https://gm.example/new\ngmail https://mail.example/new\ngmx https://gmx.example/new\n';
+  await extension.seedStorage({ mappings: before });
   const requests = await extension.openRequestPage();
   const bar = addressBar(extension.worker, requests);
   const shown = await bar.type('gm');
   expect(shown.suggestions.map(({ content }) => content)).toEqual(['gmail', 'gmx']);
   // Changed since the list was shown, so only the record can open what it showed.
-  await extension.worker.evaluate(() => chrome.storage.local.set({ mappings: 'gm https://gm.example/new\ngmail https://mail.example/new\ngmx https://gmx.example/new\n' }));
+  await extension.worker.evaluate((mappings) => chrome.storage.local.set({ mappings }), after);
 
   await restartWorker(extension.context, extension.worker, () => requests.send(NOTHING));
   await bar.enter('gmx', 'newBackgroundTab');
   await expect.poll(() => tabsAt(extension, 'https://gmx.example/')).toBe(1);
+
+  await extension.seedStorage({ mappings: before });
+  await bar.type('gm');
+  await extension.worker.evaluate((mappings) => chrome.storage.local.set({ mappings }), after);
+  await restartWorker(extension.context, extension.worker, () => requests.send(NOTHING));
   await bar.enter('gm', 'newBackgroundTab');
   await expect.poll(() => tabsAt(extension, 'https://gm.example/')).toBe(1);
   for (const url of ['https://mail.example/', 'https://gm.example/new', 'https://gmx.example/new']) expect(await tabsAt(extension, url), url).toBe(0);

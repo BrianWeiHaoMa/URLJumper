@@ -96,6 +96,7 @@ export function addressBarList(input: SearchInput): AddressBarList {
  * opens what was shown; a stored no-match default likewise stays a search.
  */
 export function enteredTarget(text: string, stored: AddressBarRecord | undefined, inputs: Omit<SearchInput, 'typed'>): AddressBarTarget | undefined {
+  if (isBlank(text)) return undefined;
   const entered = comparisonForm(text);
   if (stored !== undefined) {
     // In the comparison form like every other text, not `trim` alone, so the typed text matches in whichever
@@ -109,9 +110,13 @@ export function enteredTarget(text: string, stored: AddressBarRecord | undefined
   return targetOf(addressBarList({ ...inputs, typed: text }).record, 0) ?? searchTarget(text);
 }
 
+function isBlank(text: string): boolean {
+  return text.trim() === '';
+}
+
 function searchTarget(text: string): { search: string } | undefined {
   // Keep the original query: Chrome may have sanitized the accepted default's text (S7).
-  return text.trim() === '' ? undefined : { search: text };
+  return isBlank(text) ? undefined : { search: text };
 }
 
 /** The `omnibox` record as stored, or undefined when what is stored is not one. */

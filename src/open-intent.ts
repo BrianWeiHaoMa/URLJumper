@@ -21,6 +21,8 @@ export type OpenIntent = IntentSubject & {
   windowId: number;
   /** When it was written, in milliseconds since the Unix epoch. */
   time: number;
+  /** Set only after `openPopup` was refused for an inactive window with no popup open, so focus retries it. */
+  pendingRetry?: true;
 };
 
 /** How long a record stays fresh. */
@@ -53,8 +55,9 @@ export function startMode(intent: OpenIntent | undefined): OpenMode {
 /** Whether `value`, as read from storage, is an intent record; a `name-link` record only with its link's address. */
 export function isOpenIntent(value: unknown): value is OpenIntent {
   if (typeof value !== 'object' || value === null) return false;
-  const { kind, windowId, time, linkUrl, pageUrl, pageTitle } = value as Record<string, unknown>;
+  const { kind, windowId, time, pendingRetry, linkUrl, pageUrl, pageTitle } = value as Record<string, unknown>;
   if (!Number.isInteger(windowId) || !Number.isFinite(time)) return false;
+  if (pendingRetry !== undefined && pendingRetry !== true) return false;
   if (kind === 'new-tab' || kind === 'this-tab' || kind === 'name-page') return true;
   return kind === 'name-link' && typeof linkUrl === 'string' && linkUrl !== '' && isOptionalText(pageUrl) && isOptionalText(pageTitle);
 }

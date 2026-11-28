@@ -18,19 +18,28 @@ export interface AddressBarInput {
 }
 
 export interface AddressBar {
+  /** Starts an address-bar keyword session (Chrome's `onInputStarted`) and waits for the worker queue to drain. */
+  start(): Promise<void>;
   /**
    * Types `text` after the keyword: Chrome's `onInputChanged`, with a `suggest` that records what it is
    * given. Resolves once the worker called it, and fails unless its write of `omnibox` and its default
    * suggestion had both settled by then, since later Chrome ignores a default set after `suggest` (S7).
    */
   type(text: string): Promise<AddressBarInput>;
+  /** Cancels the address-bar session (Chrome's `onInputCancelled`) and waits for the worker queue to drain. */
+  cancel(): Promise<void>;
   /** Presses Enter on `text` (Chrome's `onInputEntered`) and resolves once the worker has done all it does for it. */
   enter(text: string, disposition: Disposition): Promise<void>;
 }
 
 /** `requests` is a page of the extension, opened before any tab a check brings to the front. */
 export function addressBar(worker: Worker, requests: { send(request: Request): Promise<unknown> }): AddressBar {
+  const flush = () => requests.send({ kind: 'remove-intent', windowId: -1, time: 0 });
   return {
+    start: async () => {
+      await worker.evaluate(() => (chrome.omnibox.onInputStarted as unknown as Dispatchable).dispatch());
+      await flush();
+    },
     type: async (text) => {
       const { steps, ...input } = await worker.evaluate(typeInWorker, text);
       if (steps.at(-1) !== 'suggest' || !steps.includes('omnibox stored') || !steps.includes('default set')) {
@@ -38,10 +47,14 @@ export function addressBar(worker: Worker, requests: { send(request: Request): P
       }
       return input;
     },
+    cancel: async () => {
+      await worker.evaluate(() => (chrome.omnibox.onInputCancelled as unknown as Dispatchable).dispatch());
+      await flush();
+    },
     enter: async (text, disposition) => {
       await worker.evaluate(([text, disposition]) => (chrome.omnibox.onInputEntered as unknown as Dispatchable).dispatch(text, disposition), [text, disposition] as const);
       // A request that writes nothing: the worker runs it on its one queue after everything queued before it.
-      await requests.send({ kind: 'remove-intent', windowId: -1, time: 0 });
+      await flush();
     },
   };
 }

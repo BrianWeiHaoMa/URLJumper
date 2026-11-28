@@ -317,11 +317,12 @@ describe('what Enter opens (How G28)', () => {
     expect(enteredTarget('gmail', record, inputs(document))).toEqual({ search: 'gmail' });
   });
 
-  test('a search keeps the stored typed text when Chrome sanitizes the accepted default', () => {
+  test('a search keeps the stored typed text when Chrome sanitizes the accepted default, while blank Enter always opens nothing', () => {
     const typed = '  absent\twords & café %s  ';
     expect(enteredTarget(sanitized(typed), list(document, typed).record, inputs(document))).toEqual({ search: typed });
     expect(enteredTarget('\u0085', undefined, inputs(document))).toEqual({ search: '\u0085' });
-    expect(enteredTarget('', list(document, '\u0085').record, inputs(document))).toEqual({ search: '\u0085' });
+    expect(enteredTarget('', list(document, '\u0085').record, inputs(document))).toBeUndefined();
+    expect(enteredTarget('   ', list(document, '\u0085').record, inputs(document))).toBeUndefined();
     expect(enteredTarget('absent', undefined, inputs([]))).toEqual({ search: 'absent' });
   });
 
