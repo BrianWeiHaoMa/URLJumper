@@ -4,7 +4,7 @@
 // form scrolling between header and footer (G7); and a footer that says what Enter does where the focus is.
 // It gives the form what the popup has: the document as last read, and what the popup was asked to name.
 import { useLayoutEffect, useRef, useState } from 'react';
-import { NameForm, type NameSubject } from '../line-changes/NameForm';
+import { NameForm, type NameFormDraft, type NameSubject } from '../line-changes/NameForm';
 import type { Outcome } from '../line-changes/outcomes';
 import { useFitToViewport } from './fit-to-viewport';
 import { footerWithNotice } from './upgrade-notice';
@@ -16,6 +16,8 @@ interface PopupNameFormProps {
   /** The name to start with: empty, the Name row's typed text, or what was typed before a form a command or menu item asked for showed. */
   name: string;
   subject: NameSubject;
+  /** Captured form state when returning from a cancelled row editor opened from this form. */
+  initialDraft?: NameFormDraft;
   /** Whether a command or context menu opened this form (untouched Escape closes the popup; In use, "Jump"). */
   fromCommandOrMenu: boolean;
   /** Whether the user typed before the form opened (counts as touched). */
@@ -23,11 +25,11 @@ interface PopupNameFormProps {
   /** The notice of what is new, while it shows. */
   notice: Notice;
   onSaved(outcome: Outcome): void;
-  onEdit(line: number): void;
+  onEdit(line: number, draft: NameFormDraft): void;
   onCancel(): void;
 }
 
-export function PopupNameForm({ document, name, subject, fromCommandOrMenu, preTyped, notice, onSaved, onEdit, onCancel }: PopupNameFormProps) {
+export function PopupNameForm({ document, name, subject, initialDraft, fromCommandOrMenu, preTyped, notice, onSaved, onEdit, onCancel }: PopupNameFormProps) {
   const layout = useFitToViewport();
   const nameField = useRef<HTMLInputElement>(null);
   const [enterSays, setEnterSays] = useState('Enter does nothing');
@@ -71,6 +73,7 @@ export function PopupNameForm({ document, name, subject, fromCommandOrMenu, preT
             document={document}
             name={name}
             subject={subject}
+            initialDraft={initialDraft}
             start={nameField}
             onSaved={onSaved}
             onEdit={onEdit}

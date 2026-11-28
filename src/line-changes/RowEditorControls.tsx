@@ -78,7 +78,10 @@ export function EditorMessages({ check, takenId, stale, said, loaded, busy, acti
 interface EditorButtonsProps {
   /** None for a line gone, saved as a new line, which offers nothing to delete, copy, move, or open. */
   anchor: Anchor | null;
-  offersCopy: boolean;
+  /** Label for the destination copy button ("Copy link" or "Copy filled link"), or null when not offered. */
+  copyLinkLabel: string | null;
+  /** Whether the destination copy button currently shows inline "Copied". */
+  copyLinkCopied: boolean;
   offersOpen: boolean;
   /** What each move would come to, where the host offers moves; null where it does not. */
   moves: Record<MoveDirection, MoveOffer> | null;
@@ -90,11 +93,11 @@ interface EditorButtonsProps {
 
 /**
  * Save, Cancel, optional Move up and Move down, Delete (separated and styled destructive), and
- * optional Copy link and Open in text on a secondary row; none of them a key (P1).
+ * optional Copy link / Copy filled link and Open in text on a secondary row; none of them a key (P1).
  */
-export function EditorButtons({ anchor, offersCopy, offersOpen, moves, saveOff, busy, stale, actions }: EditorButtonsProps) {
+export function EditorButtons({ anchor, copyLinkLabel, copyLinkCopied, offersOpen, moves, saveOff, busy, stale, actions }: EditorButtonsProps) {
   const moving = anchor !== null && moves !== null;
-  const secondary = anchor !== null && (offersCopy || offersOpen);
+  const secondary = anchor !== null && (copyLinkLabel !== null || offersOpen);
   return (
     <div className="form-actions row-editor-actions">
       <div className="row-editor-main-actions">
@@ -130,15 +133,20 @@ export function EditorButtons({ anchor, offersCopy, offersOpen, moves, saveOff, 
       </div>
       {secondary && (
         <div className="row-editor-secondary-actions">
-          {offersCopy && (
+          {copyLinkLabel !== null && (
             <button type="button" className="form-button" data-control="copy" aria-disabled={busy} onClick={actions.copyLink}>
-              Copy link
+              {copyLinkLabel}
             </button>
           )}
           {offersOpen && (
             <button type="button" className="form-button" data-control="open" aria-disabled={busy} onClick={actions.openText}>
               Open in text
             </button>
+          )}
+          {copyLinkCopied && (
+            <span className="copy-status" role="status" data-copied="copy-link">
+              Copied
+            </span>
           )}
         </div>
       )}

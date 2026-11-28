@@ -39,7 +39,7 @@ for (const activation of ['click', 'Enter'] as const) {
     await expect(popup.locator('footer')).toHaveText("Enter copies the tab's address");
     if (activation === 'Enter') await popup.keyboard.press('Enter');
     else await view.copyTabUrl.click();
-    await expect(popup.getByRole('status').filter({ hasText: "Copied the tab's address" })).toHaveText("Copied the tab's address");
+    await expect(popup.getByRole('status').filter({ hasText: 'Copied' })).toHaveText('Copied');
     expect(await clipboardText(page)).toBe(page.url());
     await checkFitAndAccessibility(popup);
     await popup.close();
@@ -91,7 +91,7 @@ for (const activation of ['click', 'Enter'] as const) {
     await checkFitAndAccessibility(popup);
     if (activation === 'Enter') await popup.keyboard.press('Enter');
     else await view.copyTabUrl.click();
-    await expect(view.addForm.getByRole('status')).toHaveText("Copied the tab's address");
+    await expect(view.addForm.getByRole('status')).toHaveText('Copied');
     expect(await clipboardText(page)).toBe(page.url());
     // Copying supplies the clipboard, leaving the new mapping's fields untouched.
     await expect(form.name).toHaveValue('');
@@ -151,7 +151,7 @@ for (const activation of ['click', 'Enter'] as const) {
     await checkFitAndAccessibility(popup);
     if (activation === 'Enter') await popup.keyboard.press('Enter');
     else await editor.copyTabUrl.click();
-    await expect(view.editor.getByRole('status')).toHaveText("Copied the tab's address");
+    await expect(view.editor.getByRole('status')).toHaveText('Copied');
     expect(await clipboardText(page)).toBe(page.url());
     // Copying supplies the clipboard for the URL field, leaving the field and the line as they were.
     await expect(editor.url).toHaveValue('https://a/');
@@ -209,7 +209,7 @@ for (const activation of ['click', 'Enter'] as const) {
     await checkFitAndAccessibility(popup);
     if (activation === 'Enter') await popup.keyboard.press('Enter');
     else await editor.copyTabUrl.click();
-    await expect(popup.getByRole('status').filter({ hasText: "Copied the tab's address" })).toHaveText("Copied the tab's address");
+    await expect(popup.getByRole('status').filter({ hasText: 'Copied' })).toHaveText('Copied');
     expect(await clipboardText(page)).toBe(page.url());
     // Copying supplies the clipboard for the URL field, leaving the field and the line as they were.
     await expect(editor.url).toHaveValue('https://a/');

@@ -1,14 +1,14 @@
 // The fields of a form that writes one mapping line, the Name form or the row editor (G7, G31, G32, L2):
 // Name, URL, and Note inputs in DOM order followed by their three Copy buttons, placed by CSS grid so each
 // Copy button sits visually at its field's right while Tab walks Name -> URL -> Note before the Copy buttons.
-// Each Copy button puts its field's value as it stands on the clipboard, typed or not, whatever its problem,
-// storing and opening nothing. The form that draws the fields says what a copy came to.
+// Each Copy button puts its field's non-empty value as it stands on the clipboard, typed or not, whatever its
+// problem, storing and opening nothing, and refuses empty fields without touching the clipboard (G31).
 import { Fragment, useId, useRef, type RefObject } from 'react';
 import type { MappingFields } from '../document/validation';
-import { chromeMessage } from '../requests';
+import { copySays, fieldCopyId, type FieldName } from './copy-feedback';
 import { useFieldLine } from './field-line';
 
-export type FieldName = keyof MappingFields;
+export { copySays, fieldCopyId, type FieldName };
 
 const FIELDS: readonly FieldName[] = ['name', 'url', 'note'];
 const LABEL: Record<FieldName, string> = { name: 'Name', url: 'URL', note: 'Note' };
@@ -24,6 +24,8 @@ interface MappingFieldsGroupProps {
   readOnly?: boolean;
   /** The copy buttons are offered but wait while a change awaits its reply (G21). */
   waiting: boolean;
+  /** The field whose Copy button currently shows inline "Copied", or null. */
+  copiedField?: FieldName | null;
   nameInput: RefObject<HTMLInputElement | null>;
   onChange(field: FieldName, value: string): void;
   /** Called inside the user's click or key, which the clipboard needs (S14). */
@@ -32,7 +34,18 @@ interface MappingFieldsGroupProps {
   onCopyFocus?(field: FieldName | null): void;
 }
 
-export function MappingFieldsGroup({ values, invalid, describedBy, readOnly, waiting, nameInput, onChange, onCopy, onCopyFocus }: MappingFieldsGroupProps) {
+export function MappingFieldsGroup({
+  values,
+  invalid,
+  describedBy,
+  readOnly,
+  waiting,
+  copiedField = null,
+  nameInput,
+  onChange,
+  onCopy,
+  onCopyFocus,
+}: MappingFieldsGroupProps) {
   const baseId = useId();
   const urlInput = useRef<HTMLInputElement>(null);
   const noteInput = useRef<HTMLInputElement>(null);
@@ -48,9 +61,16 @@ export function MappingFieldsGroup({ values, invalid, describedBy, readOnly, wai
         const url = field === 'url';
         return (
           <Fragment key={field}>
-            <label className={`field-label field-label-${field}`} htmlFor={id}>
-              {LABEL[field]}
-            </label>
+            <div className={`field-header field-header-${field}`}>
+              <label className="field-label" htmlFor={id}>
+                {LABEL[field]}
+              </label>
+              {copiedField === field && (
+                <span className="copy-status" role="status" data-copied={fieldCopyId(field)}>
+                  Copied
+                </span>
+              )}
+            </div>
             <input
               ref={refs[field]}
               id={id}
@@ -71,6 +91,7 @@ export function MappingFieldsGroup({ values, invalid, describedBy, readOnly, wai
       })}
       {FIELDS.map((field) => {
         const copy = `Copy ${WORD[field]}`;
+        const empty = values[field] === '';
         return (
           <button
             key={`copy-${field}`}
@@ -79,8 +100,10 @@ export function MappingFieldsGroup({ values, invalid, describedBy, readOnly, wai
             data-control={`copy-${field}`}
             aria-label={copy}
             title={copy}
-            aria-disabled={waiting}
-            onClick={() => onCopy(field)}
+            aria-disabled={waiting || empty}
+            onClick={() => {
+              if (!waiting && !empty) onCopy(field);
+            }}
             onFocus={() => onCopyFocus?.(field)}
             onBlur={() => onCopyFocus?.(null)}
           >
@@ -94,27 +117,8 @@ export function MappingFieldsGroup({ values, invalid, describedBy, readOnly, wai
   );
 }
 
-/** What Enter does with the focus on `field`'s copy button (L2). */
-export function copySays(field: FieldName): string {
-  return `Enter copies the ${WORD[field]}`;
-}
-
-/** What a copy came to, or what a form's last action came to when it stored nothing. */
+/** What a form's last action came to when it stored nothing. */
 export interface Said {
   text: string;
   alert: boolean;
-}
-
-/** Puts `value`, `field`'s as it stands, on the clipboard, saying what came of it. */
-export function copyField(field: FieldName, value: string, say: (said: Said | null) => void) {
-  copyText(value, `Copied the ${WORD[field]}`, say);
-}
-
-/** Puts `text` on the clipboard (G31), saying `copied`, or Chrome's message when it refuses. */
-export function copyText(text: string, copied: string, say: (said: Said | null) => void) {
-  say(null);
-  navigator.clipboard.writeText(text).then(
-    () => say({ text: copied, alert: false }),
-    (error: unknown) => say({ text: `Not copied. Chrome said: ${chromeMessage(error)}`, alert: true }),
-  );
 }

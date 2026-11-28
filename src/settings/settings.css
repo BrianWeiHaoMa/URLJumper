@@ -43,6 +43,12 @@
   overflow-wrap: anywhere;
 }
 
+.copy-status {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-primary);
+}
+
 .settings-action {
   display: flex;
   flex-wrap: wrap;

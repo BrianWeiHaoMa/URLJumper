@@ -21,22 +21,21 @@ import { findSection, namedSections, sectionContaining, type HeadingIdentity } f
 import type { MappingFields } from '../document/validation';
 import { useEscape } from '../escape';
 import { chromeMessage, send, type InsertReply } from '../requests';
+import { copiedFieldOf, useCopyFeedback, type CopyFeedback } from './copy-feedback';
 import { fieldProblemText, refusedValuesText } from './field-problems';
-import { copyField, copySays, copyText, MappingFieldsGroup, type FieldName, type Said } from './MappingField';
+import { fieldCopyId, MappingFieldsGroup, type FieldName, type Said } from './MappingField';
 import { insertedOutcome, movedOutcome, removedOutcome, rewrittenOutcome, type Outcome } from './outcomes';
 import {
-  attemptFooter,
   destination,
+  editorFooter,
   lineFields,
-  moveFooter,
   notMovedText,
   notMovedToSectionText,
   saveCheck,
-  sectionMoveFooter,
   textViewLine,
   whatBecameOf,
   type Became,
-  type SaveCheck,
+  type EditorControl,
 } from './row-editor';
 import { EditorButtons, EditorMessages, SectionMove, type Change, type EditorActions, type Stale } from './RowEditorControls';
 import { sectionOptionLabels, type SectionOption } from './SectionChoice';
@@ -60,38 +59,45 @@ export interface RowEditorProps {
   onStored(outcome: Outcome): void;
   /** *Edit "‹name›" instead*: the host opens the editor on that line, its anchor from the document the editor last rendered. */
   onEditInstead(anchor: Anchor): void;
-  /** *Cancel*: the host closes the editor, nothing stored. */
+  /** *Cancel* or Escape: the host closes the editor (or returns to an in-progress Name form), nothing stored. */
   onBack(): void;
+  /** Unchanged *Save*: closes the editor to Search or List without reopening a Name form; defaults to `onBack`. */
+  onUnchanged?(): void;
+  /** What Enter does on Cancel (L2); defaults to closing the editor. */
+  cancelSays?: string;
+  /** Host-shared copy feedback coordinator so Copy buttons in the active view share one transient "Copied" state. */
+  copyFeedback?: CopyFeedback;
   /** Called with what Enter does where the focus is in the editor, whenever that changes (L2). */
   sayWhatEnterDoes(text: string): void;
   /** Called with true as a change is sent and with false as its reply lands, so a host can hold its other edits meanwhile (G21). */
   onBusy?(busy: boolean): void;
 }
 
-/** The editor's controls, by which the footer says what Enter does. */
-type Control =
-  | 'field'
-  | `copy-${FieldName}`
-  | 'save'
-  | 'delete'
-  | 'copy'
-  | 'move-up'
-  | 'move-down'
-  | 'section-choice'
-  | 'move-section'
-  | 'open'
-  | 'cancel'
-  | 'edit-again'
-  | 'edit-instead';
-
-export function RowEditor({ document: stored, anchor: loaded, copyLink, start, openInText, offersMoves, onStored, onEditInstead, onBack, sayWhatEnterDoes, onBusy }: RowEditorProps) {
+export function RowEditor({
+  document: stored,
+  anchor: loaded,
+  copyLink,
+  start,
+  openInText,
+  offersMoves,
+  onStored,
+  onEditInstead,
+  onBack,
+  onUnchanged,
+  cancelSays = 'Enter closes the editor, storing nothing',
+  copyFeedback,
+  sayWhatEnterDoes,
+  onBusy,
+}: RowEditorProps) {
   const baseId = useId();
   const problemId = `${baseId}-problem`;
   const takenId = `${baseId}-taken`;
   const [pickedHeading, setPickedHeading] = useState<HeadingIdentity | null>(null);
   const [anchor, setAnchor] = useAnchor(loaded, () => setPickedHeading(null));
   const [fields, setFields] = useState<MappingFields>(() => lineFields(loaded.text));
-  const [focused, setFocused] = useState<Control | null>(null);
+  const [focused, setFocused] = useState<EditorControl | null>(null);
+  const localFeedback = useCopyFeedback();
+  const feedback = copyFeedback ?? localFeedback;
   const check = useMemo(() => saveCheck(stored, anchor, fields), [stored, anchor, fields]);
   const textLine = useMemo(() => (anchor === null ? undefined : textViewLine(stored, anchor)), [stored, anchor]);
   // Once per read of the document, which can be ten thousand lines.
@@ -123,7 +129,7 @@ export function RowEditor({ document: stored, anchor: loaded, copyLink, start, o
     const offer = target === null ? null : sectionMoveAdmitted(stored, anchor, target);
     return { sections, options, chosenIndex, headingMissing, offer };
   }, [offersMoves, stored, anchor, pickedHeading]);
-  const writes = useWrites(onStored, onBack, onBusy);
+  const writes = useWrites(onStored, onUnchanged ?? onBack, onBusy, feedback.clear);
   const { busy, stale, said, setSaid } = writes;
 
   const actions: EditorActions = {
@@ -143,14 +149,18 @@ export function RowEditor({ document: stored, anchor: loaded, copyLink, start, o
     },
     // Inside the click or key handler, which the clipboard needs (S14); it opens nothing and records no use.
     copyLink: () => {
-      if (!writes.inFlight() && anchor !== null && copyLink !== undefined) copyDestination(anchor, copyLink.argument, setSaid);
+      if (!writes.inFlight() && anchor !== null && copyLink !== undefined) copyDestination(anchor, copyLink.argument, feedback, setSaid);
     },
-    // The field's value as it stands, typed or not, whatever its problem.
+    // The field's value as it stands, typed or not, whatever its problem; refuses empty fields (G31).
     copyField: (field) => {
-      if (!writes.inFlight()) copyField(field, fields[field], setSaid);
+      if (!writes.inFlight() && fields[field] !== '') {
+        setSaid(null);
+        feedback.copy(fieldCopyId(field), fields[field]);
+      }
     },
     openText: () => {
       if (writes.inFlight() || anchor === null || openInText === undefined) return;
+      feedback.clear();
       setSaid(null);
       openInText(textLine ?? anchor.line).catch((error: unknown) => setSaid({ text: `The Text view did not open. Chrome said: ${chromeMessage(error)}`, alert: true }));
     },
@@ -159,6 +169,7 @@ export function RowEditor({ document: stored, anchor: loaded, copyLink, start, o
     },
     editAgain: () => {
       if (writes.inFlight() || stale === null) return;
+      feedback.clear();
       setAnchor(stale.became.kind === 'changed' ? stale.became.now : null);
       setPickedHeading(null);
       writes.clearStale();
@@ -171,6 +182,7 @@ export function RowEditor({ document: stored, anchor: loaded, copyLink, start, o
     },
   };
   const edit = (field: keyof MappingFields) => (value: string) => {
+    feedback.clear();
     setSaid(null);
     setFields((was) => ({ ...was, [field]: value }));
   };
@@ -182,11 +194,25 @@ export function RowEditor({ document: stored, anchor: loaded, copyLink, start, o
   });
 
   useStartFocus(start, check.takenBy?.line, stale, sectionState !== null);
-  const enterSays = whatEnterDoes(focused, { busy, stale, anchor, check, textLine, fields, moves, sectionState });
+  const enterSays = editorFooter(focused, {
+    busy,
+    stale,
+    anchor,
+    check,
+    textLine,
+    fields,
+    moves,
+    sectionState,
+    cancelSays,
+    filledLink: copyLink !== undefined && copyLink.argument !== null,
+  });
   useEffect(() => sayWhatEnterDoes(enterSays), [enterSays, sayWhatEnterDoes]);
 
   const sectionMoveOff =
     busy !== null || stale !== null || sectionState === null || sectionState.offer === null || sectionState.offer.kind === 'immovable';
+  const copiedField = copiedFieldOf(feedback.copiedId);
+  const shownSaid = said ?? (feedback.error !== null && feedback.error.id !== 'tab-url' ? { text: feedback.error.text, alert: true } : null);
+  const copyLinkLabel = copyLink === undefined ? null : copyLink.argument !== null ? 'Copy filled link' : 'Copy link';
 
   return (
     <form
@@ -222,6 +248,7 @@ export function RowEditor({ document: stored, anchor: loaded, copyLink, start, o
         }}
         readOnly={busy !== null}
         waiting={busy !== null}
+        copiedField={copiedField}
         nameInput={start}
         onChange={(field, value) => edit(field)(value)}
         onCopy={actions.copyField}
@@ -229,10 +256,11 @@ export function RowEditor({ document: stored, anchor: loaded, copyLink, start, o
       <p id={problemId} className="form-problem" aria-live="polite">
         {check.problem === null ? '' : fieldProblemText(check.problem, check.line, fields.url)}
       </p>
-      <EditorMessages check={check} takenId={takenId} stale={stale} said={said} loaded={loaded} busy={busy !== null} actions={actions} />
+      <EditorMessages check={check} takenId={takenId} stale={stale} said={shownSaid} loaded={loaded} busy={busy !== null} actions={actions} />
       <EditorButtons
         anchor={anchor}
-        offersCopy={copyLink !== undefined}
+        copyLinkLabel={copyLinkLabel}
+        copyLinkCopied={feedback.copiedId === 'copy-link'}
         offersOpen={openInText !== undefined}
         moves={moves}
         saveOff={busy !== null || stale !== null || check.problem !== null || check.takenBy !== null}
@@ -247,6 +275,7 @@ export function RowEditor({ document: stored, anchor: loaded, copyLink, start, o
           moveOff={sectionMoveOff}
           busy={busy !== null}
           onChoose={(index) => {
+            feedback.clear();
             setSaid(null);
             setPickedHeading(sectionState.sections[index]!.identity);
           }}
@@ -276,7 +305,12 @@ function useAnchor(loaded: Anchor, onReset: () => void) {
  * The editor's writes (G13, G21): one change at a time, its outcome handed to the host; a stale reply kept as
  * what became of the line until *Edit again*; and what the last action came to when it stored nothing.
  */
-function useWrites(onStored: (outcome: Outcome) => void, onBack: () => void, onBusy: ((busy: boolean) => void) | undefined) {
+function useWrites(
+  onStored: (outcome: Outcome) => void,
+  onUnchanged: () => void,
+  onBusy: ((busy: boolean) => void) | undefined,
+  clearCopy: () => void,
+) {
   const [busy, setBusy] = useState<Change | null>(null);
   const inFlight = useRef(false);
   const [stale, setStale] = useState<Stale | null>(null);
@@ -285,12 +319,13 @@ function useWrites(onStored: (outcome: Outcome) => void, onBack: () => void, onB
     if (inFlight.current || stale !== null) return;
     inFlight.current = true;
     setBusy(by);
+    clearCopy();
     setSaid(null);
     onBusy?.(true);
     const written = await request();
     onBusy?.(false);
     if ('unchanged' in written) {
-      onBack();
+      onUnchanged();
       return;
     }
     if ('outcome' in written) onStored(written.outcome);
@@ -355,13 +390,15 @@ async function moveLineToSection(anchor: Anchor, heading: HeadingIdentity, clear
 }
 
 /** Puts the destination of the line `anchor` names on the clipboard (G31), saying what came of it. */
-function copyDestination(anchor: Anchor, argument: string | null, say: (said: Said | null) => void) {
+function copyDestination(anchor: Anchor, argument: string | null, feedback: CopyFeedback, say: (said: Said | null) => void) {
   const link = destination(anchor.text, argument);
   if (link === undefined) {
+    feedback.clear();
     say({ text: 'Not copied: the link is longer than Chrome opens.', alert: true });
     return;
   }
-  copyText(link, 'Copied the link', say);
+  say(null);
+  feedback.copy('copy-link', link);
 }
 
 /**
@@ -380,65 +417,11 @@ function useStartFocus(start: RefObject<HTMLInputElement | null>, takenLine: num
   }, [takenLine, stale, hasSections, start]);
 }
 
-function controlOf(target: EventTarget): Control {
-  return target instanceof HTMLElement && target.dataset.control ? (target.dataset.control as Control) : 'field';
+function controlOf(target: EventTarget): EditorControl {
+  return target instanceof HTMLElement && target.dataset.control ? (target.dataset.control as EditorControl) : 'field';
 }
 
 /** What a refusal of Save, a rewrite's or an insert's, says: the rule or the name the worker found, or Chrome's message (G21). */
 function notSaved(reply: Exclude<InsertReply, { kind: 'applied' }>, line: number, url: string): string {
   return reply.kind === 'storage-failed' ? `Not saved: nothing was stored. Chrome said: ${reply.message}` : refusedValuesText(reply, line, url);
-}
-
-interface EditorState {
-  busy: Change | null;
-  stale: Stale | null;
-  anchor: Anchor | null;
-  check: SaveCheck;
-  /** The line *Open in text* names; undefined with no anchor, where it is not offered. */
-  textLine: number | undefined;
-  fields: MappingFields;
-  moves: Record<MoveDirection, MoveOffer> | null;
-  sectionState: { offer: MoveOffer | null; headingMissing: boolean } | null;
-}
-
-/** What Enter does with the focus on `focused` (L2); like every footer it holds no name or URL, which can be as long as the document. */
-function whatEnterDoes(focused: Control | null, { busy, stale, anchor, check, textLine, fields, moves, sectionState }: EditorState): string {
-  if (busy === 'save') return 'Saving · Enter does nothing until it is stored';
-  if (busy === 'delete') return 'Deleting · Enter does nothing until it is stored';
-  if (busy === 'move') return 'Moving · Enter does nothing until it is stored';
-  switch (focused) {
-    case null:
-      return 'Enter does nothing';
-    case 'cancel':
-      return 'Enter closes the editor, storing nothing';
-    case 'copy':
-      return 'Enter copies the link';
-    case 'copy-name':
-    case 'copy-url':
-    case 'copy-note':
-      return copySays(focused.slice('copy-'.length) as FieldName);
-    case 'open':
-      return `Enter opens the Text view in a tab at line ${textLine}`;
-    case 'edit-instead':
-      return `Enter edits line ${check.takenBy?.line ?? ''} instead`;
-    case 'edit-again':
-      return stale?.became.kind === 'changed' ? `Enter edits line ${stale.became.now.line} as it is now, keeping your values` : 'Enter edits again, to save your values as a new line';
-    case 'delete':
-      if (stale !== null) return 'Enter does nothing · Edit again first';
-      return check.stale ? attemptFooter(`delete line ${check.line}`) : `Enter deletes line ${check.line}`;
-    case 'move-up':
-    case 'move-down': {
-      const direction = focused === 'move-up' ? 'up' : 'down';
-      return stale !== null || moves === null ? 'Enter does nothing · Edit again first' : moveFooter(direction, moves[direction], check.line);
-    }
-    case 'section-choice':
-    case 'move-section':
-      if (stale !== null || sectionState === null) return 'Enter does nothing · Edit again first';
-      return sectionMoveFooter(sectionState.offer, check.line, sectionState.headingMissing);
-  }
-  if (stale !== null) return 'Enter does nothing · Edit again first';
-  if (check.takenBy !== null) return `Enter does nothing · Line ${check.takenBy.line} already has this name.`;
-  if (check.problem !== null) return `Enter does nothing · ${fieldProblemText(check.problem, check.line, fields.url)}`;
-  if (anchor === null) return `Enter saves it as line ${check.line}`;
-  return check.stale ? attemptFooter(`save line ${check.line}`) : `Enter saves line ${check.line}`;
 }

@@ -174,7 +174,8 @@ test('Name this page in URLJumper opens the form for the page; Name this link op
   await expect(nameField(linkPopup)).toHaveValue('');
   await expect(urlField(linkPopup)).toHaveValue(link);
   await expect(linkPopup.locator('.subject-page')).toHaveText('A link on the page "Where the link is"');
-  await expect(linkPopup.locator('.this-page')).toHaveText('This page is "home"');
+  // G11: Name this link compares the link's address, not the host page's.
+  await expect(linkPopup.locator('.this-page')).toHaveCount(0);
   expect((await changes())[seen]).toEqual({
     openIntent: { newValue: { kind: 'name-link', windowId: tab.windowId, time: expect.any(Number), linkUrl: link, pageUrl: page.url(), pageTitle: 'Where the link is' } },
   });

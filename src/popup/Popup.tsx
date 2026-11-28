@@ -13,20 +13,19 @@ import { flushSync } from 'react-dom';
 import { anchorAt } from '../document/anchor';
 import { isEmptyDocument } from '../document/example';
 import { readDocument } from '../document/grammar';
-import { mappingOfPage } from '../document/page-mapping';
+import { pageMatch } from '../document/page-mapping';
 import type { SearchRow } from '../document/search';
 import { PlusIcon } from '../icons';
-import { intentFor, startMode, type OpenIntent, type OpenMode } from '../open-intent';
-import { applyTheme, readPopupSettingsView, readSearchOrder, readTheme } from '../preferences';
+import type { OpenMode } from '../open-intent';
+import { applyTheme } from '../preferences';
 import { send } from '../requests';
-import { readMappings, readUsage } from '../stored-document';
 import { Confirmation, useConfirmationLifetime, useUndo } from '../line-changes/Confirmation';
 import { useFieldLine } from '../line-changes/field-line';
-import type { NameSubject } from '../line-changes/NameForm';
 import { loadedExampleOutcome, offersUndo, undoFooter } from '../line-changes/outcomes';
 import { ThisPage } from '../line-changes/ThisPage';
 import { FirstRun } from './FirstRun';
 import { outsideWindow, WINDOW_ROWS } from './list-state';
+import { findOpener, readStored, STORED_KEYS } from './popup-opener';
 import {
   editControlsOf,
   editedLine,
@@ -40,8 +39,7 @@ import {
   otherMode,
   reduce,
   shouldPreventEditKey,
-  type Opener,
-  type Stored,
+  type NameReturn,
 } from './popup-state';
 import { PopupNameForm } from './PopupNameForm';
 import { PopupRowEditor } from './PopupRowEditor';
@@ -53,8 +51,6 @@ import { useSelectionInView } from './selection-in-view';
 import { useFitToViewport } from './fit-to-viewport';
 import { footerWithNotice } from './upgrade-notice';
 import { UpgradeNotice, useUpgradeNotice } from './UpgradeNotice';
-
-const STORED_KEYS = ['mappings', 'usage', 'searchOrder', 'themePref', 'popupSettingsView', 'upgradeNotice'];
 
 export function Popup() {
   const [state, dispatch] = useReducer(reduce, undefined, initialState);
@@ -158,9 +154,9 @@ export function Popup() {
   const act = (row: SearchRow, mode: OpenMode, active = true) => (row.group === 'name' ? openForm(row.name) : void jump(row, mode, active));
   // The one way a line's editor opens: on `line` as the read this popup shows holds it, its number and exact
   // text from that one read, which no later read moves (G13); with the argument row's argument, else none.
-  const openEditor = (line: number, argument: string | null) => {
+  const openEditor = (line: number, argument: string | null, returnTo?: NameReturn) => {
     const anchor = ready && !jumpPending.current && !loadExamplePending.current ? anchorAt(state.stored!.document, line) : undefined;
-    if (anchor !== undefined) dispatch({ kind: 'edit', anchor, argument });
+    if (anchor !== undefined) dispatch({ kind: 'edit', anchor, argument, returnTo });
   };
 
   // Search's keys, wherever the focus is (the search box, the view when Chrome lets it take focus to scroll,
@@ -248,10 +244,11 @@ export function Popup() {
 
   const storedDocument = state.stored?.document;
   const pageUrl = state.opener?.url;
-  const thisPage = useMemo(
-    () => (storedDocument === undefined || pageUrl === undefined ? undefined : mappingOfPage(readDocument(storedDocument).mappings, pageUrl)),
+  const thisPageMatch = useMemo(
+    () => (storedDocument === undefined || pageUrl === undefined ? undefined : pageMatch(readDocument(storedDocument).mappings, pageUrl)),
     [storedDocument, pageUrl],
   );
+  const thisPage = thisPageMatch?.mapping;
   const { list } = state;
   const shown = list.rows.slice(list.top, list.top + WINDOW_ROWS);
   const hoveredInShown = hoveredPencil !== null && shown.some((row) => row.group !== 'name' && row.mapping.key === hoveredPencil);
@@ -275,17 +272,19 @@ export function Popup() {
   }, [state.confirmed, firstRun, editControls]);
 
   if (state.view.kind === 'name' && state.stored !== undefined) {
+    const nameView = state.view;
     return (
       <PopupNameForm
-        key={state.view.opened}
+        key={nameView.opened}
         document={state.stored.document}
-        name={state.view.name}
-        subject={state.view.subject}
-        fromCommandOrMenu={state.view.fromCommandOrMenu}
-        preTyped={state.view.preTyped}
+        name={nameView.name}
+        subject={nameView.subject}
+        initialDraft={nameView.initialDraft}
+        fromCommandOrMenu={nameView.fromCommandOrMenu}
+        preTyped={nameView.preTyped}
         notice={notice}
         onSaved={(outcome) => dispatch({ kind: 'changed', outcome, now: Date.now() })}
-        onEdit={(line) => openEditor(line, null)}
+        onEdit={(line, draft) => openEditor(line, null, { subject: nameView.subject, fromCommandOrMenu: nameView.fromCommandOrMenu, preTyped: nameView.preTyped, draft })}
         onCancel={() => dispatch({ kind: 'cancel' })}
       />
     );
@@ -302,10 +301,11 @@ export function Popup() {
         windowId={state.opener?.windowId}
         tabId={state.opener?.tabId}
         notice={notice}
+        returnsToNameForm={state.view.returnTo !== undefined}
         onStored={(outcome) => dispatch({ kind: 'changed', outcome, now: Date.now() })}
         onEditInstead={(anchor) => dispatch({ kind: 'edit', anchor, argument: null })}
-        // Back to search as it was left: the typed text, the window, the selection, and the chip's mode.
         onBack={() => dispatch({ kind: 'cancel' })}
+        onUnchanged={() => dispatch({ kind: 'close-editor' })}
       />
     );
   }
@@ -444,50 +444,19 @@ export function Popup() {
           )}
           {cue !== '' && <p className="cue">{cue}</p>}
           {/* In the view, which scrolls, since a name may be as long as the document. */}
-          {thisPage && <ThisPage key={thisPage.key} mapping={thisPage} onEdit={(line) => openEditor(line, null)} onFocusChange={(focused) => onEditFocus(focused ? thisPage.key : null)} />}
+          {thisPageMatch && (
+            <ThisPage
+              key={thisPageMatch.mapping.key}
+              mapping={thisPageMatch.mapping}
+              more={thisPageMatch.more}
+              onEdit={(line) => openEditor(line, null)}
+              onFocusChange={(focused) => onEditFocus(focused ? thisPageMatch.mapping.key : null)}
+            />
+          )}
         </div>
       </div>
       {shownConfirmation && <div className="popup-confirmation">{shownConfirmation}</div>}
       <footer className="footer">{footerWithNotice(footer(state, selection.shown, ready, undoing, editLine), notice)}</footer>
     </main>
   );
-}
-
-function readStored(items: Record<string, unknown>): Stored {
-  const { mappings, usage, searchOrder, themePref, popupSettingsView, upgradeNotice } = items;
-  return {
-    document: readMappings(mappings),
-    order: readSearchOrder(searchOrder),
-    usage: readUsage(usage),
-    theme: readTheme(themePref),
-    popupSettingsView: readPopupSettingsView(popupSettingsView),
-    upgradeNotice: upgradeNotice === 'pending',
-  };
-}
-
-/**
- * The tab the popup was opened on, its start mode, and the Name form its opening asked for: from `openIntent`
- * when it names this window and is fresh, which the popup then removes; a record for another window stays
- * for that window (G5).
- */
-async function findOpener(): Promise<Opener> {
-  try {
-    const [[tab], { openIntent }] = await Promise.all([chrome.tabs.query({ active: true, currentWindow: true }), chrome.storage.local.get('openIntent')]);
-    const intent = intentFor(openIntent, tab?.windowId, Date.now());
-    // Through the worker, never with a page's own read and removal: a record written between those two calls,
-    // for another window, would go too. Awaited, so the popup shows the mode it honored only once no later
-    // popup in this window, the toolbar's included, can honor the record again.
-    if (intent !== undefined) await send({ kind: 'remove-intent', windowId: intent.windowId, time: intent.time });
-    const url = tab?.url || undefined;
-    return { tabId: tab?.id, windowId: tab?.windowId, url, title: tab?.title, mode: startMode(intent), asks: askedSubject(intent, url, tab?.title) };
-  } catch {
-    return { tabId: undefined, windowId: undefined, url: undefined, title: undefined, mode: startMode(undefined), asks: undefined };
-  }
-}
-
-/** What an honored record asks the Name form to name: the page (F5, G29), or a link on it (G11); nothing for search. */
-function askedSubject(intent: OpenIntent | undefined, url: string | undefined, title: string | undefined): NameSubject | undefined {
-  if (intent?.kind === 'name-page') return { kind: 'page', url, title };
-  if (intent?.kind === 'name-link') return { kind: 'link', url: intent.linkUrl, pageUrl: intent.pageUrl, pageTitle: intent.pageTitle, tabUrl: url };
-  return undefined;
 }

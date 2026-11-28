@@ -3,6 +3,8 @@
 import { memo, useId, useRef, type MouseEvent, type RefObject } from 'react';
 import type { Anchor } from '../document/anchor';
 import { Confirmation } from '../line-changes/Confirmation';
+import { useCopyFeedback } from '../line-changes/copy-feedback';
+import type { NameFormDraft } from '../line-changes/NameForm';
 import type { Confirmed, Outcome } from '../line-changes/outcomes';
 import { Pencil } from '../line-changes/Pencil';
 import { RowEditor } from '../line-changes/RowEditor';
@@ -10,10 +12,11 @@ import { CopyTabUrl } from './CopyTabUrl';
 import { shouldOpenRowOnClick, type ListEntry, type ListItem, type MappingItem, type RowControl } from './list-view';
 import { errorText } from './TextErrors';
 
-/** The open editor: which opening it is, so each opening is a fresh editor, and the line as this view's read held it. */
+/** The open editor: which opening it is, so each opening is a fresh editor, the line as this view's read held it, and optional *Add mapping* return state. */
 export interface OpenEditor {
   opened: number;
   anchor: Anchor;
+  returnTo?: NameFormDraft;
 }
 
 /** A row's control with the focus, by the row's key, its line as it was then: lines above it may come and go since. */
@@ -26,7 +29,9 @@ export interface ListActions {
   focusRow(control: FocusedRow | null): void;
   stored(outcome: Outcome): void;
   editInstead(anchor: Anchor): void;
+  editFromAdd(anchor: Anchor, draft: NameFormDraft): void;
   closeEditor(): void;
+  finishEditor(): void;
   add(): void;
   closeForm(): void;
   addFocus(on: 'add' | 'copy' | null): void;
@@ -79,26 +84,16 @@ export const ListLines = memo(function ListLines({
         switch (entry.kind) {
           case 'editor':
             return (
-              <li key={entry.key} className="list-editor" onInput={actions.typed}>
-                <p className="list-editor-heading">Editing line {entry.line}</p>
-                {/* Above the fields, as in the Add mapping form, for a URL to paste over the line's own. */}
-                {offersTabUrl && (
-                  <div className="settings-action list-editor-copy">
-                    <CopyTabUrl url={tabUrl} onFocusChange={actions.copyFocus} />
-                  </div>
-                )}
-                <RowEditor
-                  document={stored}
-                  anchor={editor!.anchor}
-                  start={nameField}
-                  offersMoves
-                  onStored={actions.stored}
-                  onEditInstead={actions.editInstead}
-                  onBack={actions.closeEditor}
-                  sayWhatEnterDoes={actions.editorSays}
-                  onBusy={actions.busy}
-                />
-              </li>
+              <ListRowEditor
+                key={entry.key}
+                line={entry.line}
+                stored={stored}
+                editor={editor!}
+                offersTabUrl={offersTabUrl}
+                tabUrl={tabUrl}
+                nameField={nameField}
+                actions={actions}
+              />
             );
           case 'confirmation':
             return (
@@ -126,6 +121,45 @@ const HeadingRow = memo(function HeadingRow({ item }: { item: Extract<ListItem, 
     </li>
   );
 });
+
+interface ListRowEditorProps {
+  line: number;
+  stored: string;
+  editor: OpenEditor;
+  offersTabUrl: boolean;
+  tabUrl: string | undefined;
+  nameField: RefObject<HTMLInputElement | null>;
+  actions: ListActions;
+}
+
+function ListRowEditor({ line, stored, editor, offersTabUrl, tabUrl, nameField, actions }: ListRowEditorProps) {
+  const copyFeedback = useCopyFeedback();
+  return (
+    <li className="list-editor" onInput={actions.typed}>
+      <p className="list-editor-heading">Editing line {line}</p>
+      {/* Above the fields, as in the Add mapping form, for a URL to paste over the line's own. */}
+      {offersTabUrl && (
+        <div className="settings-action list-editor-copy">
+          <CopyTabUrl url={tabUrl} feedback={copyFeedback} onFocusChange={actions.copyFocus} />
+        </div>
+      )}
+      <RowEditor
+        document={stored}
+        anchor={editor.anchor}
+        start={nameField}
+        offersMoves
+        onStored={actions.stored}
+        onEditInstead={actions.editInstead}
+        onBack={actions.closeEditor}
+        onUnchanged={actions.finishEditor}
+        cancelSays={editor.returnTo !== undefined ? 'Enter returns to Add mapping, storing nothing' : undefined}
+        copyFeedback={copyFeedback}
+        sayWhatEnterDoes={actions.editorSays}
+        onBusy={actions.busy}
+      />
+    </li>
+  );
+}
 
 interface MappingRowProps {
   item: MappingItem;

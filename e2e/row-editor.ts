@@ -18,8 +18,11 @@ export function rowEditor(page: Page) {
     save: page.getByRole('button', { name: 'Save', exact: true }),
     delete: page.getByRole('button', { name: 'Delete', exact: true }),
     copyLink: page.getByRole('button', { name: 'Copy link', exact: true }),
+    copyFilledLink: page.getByRole('button', { name: 'Copy filled link', exact: true }),
     /** In the popup, above the fields, in its own editor and the List view's. */
     copyTabUrl: page.getByRole('button', { name: 'Copy tab URL', exact: true }),
+    /** Transient inline "Copied" status inside the editor. */
+    copyStatus: editor.locator('.copy-status'),
     /** The primary action row (Save, Cancel, optional move arrows, and separated Delete). */
     moves: page.locator('.row-editor-main-actions'),
     moveUp: page.getByRole('button', { name: 'Move up', exact: true }),

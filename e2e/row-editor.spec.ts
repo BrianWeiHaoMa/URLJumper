@@ -231,7 +231,7 @@ test('the keyboard reaches every control of the editor, the footer saying what E
     [editor.note, 'Enter saves line 4'],
     [editor.copyName, 'Enter copies the name'],
     [editor.copyUrl, 'Enter copies the URL'],
-    [editor.copyNote, 'Enter copies the note'],
+    [editor.copyNote, 'Enter does nothing · The note is empty'],
     [editor.save, 'Enter saves line 4'],
     [editor.cancel, 'Enter closes the editor, storing nothing'],
     [editor.delete, 'Enter deletes line 4'],
@@ -259,21 +259,22 @@ test("Copy link copies the row's destination, never the unsaved fields, and open
   await popup.keyboard.type('yt');
   const editor = await editSelectedRow(popup);
   await editor.copyLink.click();
-  await expect(editor.said).toHaveText('Copied the link');
+  await expect(editor.copyStatus).toHaveAttribute('role', 'status');
+  await expect(editor.copyStatus).toHaveText('Copied');
   expect(await clipboardText(page)).toBe('https://www.youtube.com/results?search_query=');
   await checkFitAndAccessibility(popup);
   await editor.url.fill('https://unsaved.example/');
   await editor.copyLink.click();
-  await expect(editor.said).toHaveText('Copied the link');
+  await expect(editor.copyStatus).toHaveText('Copied');
   expect(await clipboardText(page)).toBe('https://www.youtube.com/results?search_query=');
   await editor.cancel.click();
 
   await searchBox(popup).fill('yt lo-fi beats');
   await editSelectedRow(popup);
-  await rowEditor(popup).copyLink.focus();
-  await expect(footer(popup)).toHaveText('Enter copies the link');
+  await rowEditor(popup).copyFilledLink.focus();
+  await expect(footer(popup)).toHaveText('Enter copies the filled link');
   await popup.keyboard.press('Enter');
-  await expect(rowEditor(popup).said).toHaveText('Copied the link');
+  await expect(rowEditor(popup).copyStatus).toHaveText('Copied');
   expect(await clipboardText(page)).toBe('https://www.youtube.com/results?search_query=lo-fi%20beats');
   expect(popup.isClosed()).toBe(false);
   expect(await jumps()).toEqual([]);

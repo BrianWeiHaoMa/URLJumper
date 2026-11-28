@@ -81,7 +81,7 @@ async function linkForm(extension: LoadedExtension, page: Page, popup: Page) {
 test("This page is names the first line with the tab's address, and its pencil, by Tab and Enter and by click, opens that line's editor, in search and in the Name form", async ({ extension, site }) => {
   const { page, popup } = await popupWith(extension, site, twice);
   const doc = twice(page.url());
-  await expect(popup.locator('.view-content > .this-page')).toHaveText('This page is "here"');
+  await expect(popup.locator('.view-content > .this-page')).toHaveText('This page is "here" (+1 more)');
   await expect(thisPagePencil(popup)).toHaveAccessibleName('Edit "here"');
   // Back from the search box wraps through Chrome's own frame to the last control, the page's pencil.
   await popup.keyboard.press('Shift+Tab');
@@ -100,7 +100,7 @@ test("This page is names the first line with the tab's address, and its pencil, 
   await editor.cancel.click();
 
   await namePage(popup).click();
-  await expect(popup.locator('.subject .this-page')).toHaveText('This page is "here"');
+  await expect(popup.locator('.subject .this-page')).toHaveText('This page is "here" (+1 more)');
   await expect(nameField(popup)).toBeFocused();
   await popup.keyboard.press('Shift+Tab');
   await expect(thisPagePencil(popup)).toBeFocused();
@@ -110,17 +110,15 @@ test("This page is names the first line with the tab's address, and its pencil, 
   await expect(formHeading(popup)).toHaveCount(0);
   await expect(editor.name).toHaveValue('here');
   await expect(editor.header).toHaveText(`here${page.url()}`);
+  // Cancel from an editor opened from NameForm returns to NameForm, not Search.
   await editor.cancel.click();
-  await namePage(popup).click();
+  await expect(formHeading(popup)).toHaveText('Name this page');
   await thisPagePencil(popup).click();
   await expect(editor.name).toHaveValue('here');
 
-  // A link's form says what the tab the popup was opened on is called (G11).
+  // A link's form compares the link's address, not the host page's (G11).
   const linkPopup = await linkForm(extension, page, popup);
-  await expect(linkPopup.locator('.subject .this-page')).toHaveText('This page is "here"');
-  await thisPagePencil(linkPopup).click();
-  await expect(rowEditor(linkPopup).name).toHaveValue('here');
-  await expect(rowEditor(linkPopup).url).toHaveValue(page.url());
+  await expect(linkPopup.locator('.subject .this-page')).toHaveCount(0);
   expect(await storedDocument(extension)).toBe(doc);
 });
 

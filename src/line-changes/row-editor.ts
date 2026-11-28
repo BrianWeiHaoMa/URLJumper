@@ -10,6 +10,8 @@ import { moveMapping, moveMappingToSection, type Immovable, type MoveDirection, 
 import { rewriteChecks } from '../document/rewriting';
 import type { HeadingIdentity } from '../document/sections';
 import { checkMapping, holderOfName, type FieldProblem, type MappingFields } from '../document/validation';
+import { fieldProblemText } from './field-problems';
+import { copySays, type FieldName } from './copy-feedback';
 
 /** The fields an editor opened on the line whose exact text is `text` starts with: its name, URL, and note, empty for none. */
 export function lineFields(text: string): MappingFields {
@@ -124,4 +126,81 @@ function whyImmovable(direction: MoveDirection, { passing }: Immovable, line: nu
 function whySectionImmovable({ passing }: Immovable, line: number): string {
   if (passing === null) return `line ${line} is already in this section`;
   return `line ${passing}, which has this name, is in the way`;
+}
+
+/** The editor's controls, by which the footer says what Enter does. */
+export type EditorControl =
+  | 'field'
+  | `copy-${FieldName}`
+  | 'save'
+  | 'delete'
+  | 'copy'
+  | 'move-up'
+  | 'move-down'
+  | 'section-choice'
+  | 'move-section'
+  | 'open'
+  | 'cancel'
+  | 'edit-again'
+  | 'edit-instead';
+
+export interface EditorFooterState {
+  busy: 'save' | 'delete' | 'move' | null;
+  stale: { became: Became } | null;
+  anchor: Anchor | null;
+  check: SaveCheck;
+  /** The line *Open in text* names; undefined with no anchor, where it is not offered. */
+  textLine: number | undefined;
+  fields: MappingFields;
+  moves: Record<MoveDirection, MoveOffer> | null;
+  sectionState: { offer: MoveOffer | null; headingMissing: boolean } | null;
+  cancelSays: string;
+  filledLink: boolean;
+}
+
+/** What Enter does with the focus on `focused` (L2); like every footer it holds no name or URL, which can be as long as the document. */
+export function editorFooter(
+  focused: EditorControl | null,
+  { busy, stale, anchor, check, textLine, fields, moves, sectionState, cancelSays, filledLink }: EditorFooterState,
+): string {
+  if (busy === 'save') return 'Saving · Enter does nothing until it is stored';
+  if (busy === 'delete') return 'Deleting · Enter does nothing until it is stored';
+  if (busy === 'move') return 'Moving · Enter does nothing until it is stored';
+  switch (focused) {
+    case null:
+      return 'Enter does nothing';
+    case 'cancel':
+      return cancelSays;
+    case 'copy':
+      return filledLink ? 'Enter copies the filled link' : 'Enter copies the link';
+    case 'copy-name':
+    case 'copy-url':
+    case 'copy-note': {
+      const field = focused.slice('copy-'.length) as FieldName;
+      return copySays(field, fields[field] === '');
+    }
+    case 'open':
+      return `Enter opens the Text view in a tab at line ${textLine}`;
+    case 'edit-instead':
+      return `Enter edits line ${check.takenBy?.line ?? ''} instead`;
+    case 'edit-again':
+      return stale?.became.kind === 'changed' ? `Enter edits line ${stale.became.now.line} as it is now, keeping your values` : 'Enter edits again, to save your values as a new line';
+    case 'delete':
+      if (stale !== null) return 'Enter does nothing · Edit again first';
+      return check.stale ? attemptFooter(`delete line ${check.line}`) : `Enter deletes line ${check.line}`;
+    case 'move-up':
+    case 'move-down': {
+      const direction = focused === 'move-up' ? 'up' : 'down';
+      return stale !== null || moves === null ? 'Enter does nothing · Edit again first' : moveFooter(direction, moves[direction], check.line);
+    }
+    case 'section-choice':
+    case 'move-section':
+      if (stale !== null || sectionState === null) return 'Enter does nothing · Edit again first';
+      return sectionMoveFooter(sectionState.offer, check.line, sectionState.headingMissing);
+  }
+  if (stale !== null) return 'Enter does nothing · Edit again first';
+  if (check.takenBy !== null) return `Enter does nothing · Line ${check.takenBy.line} already has this name.`;
+  if (check.problem !== null) return `Enter does nothing · ${fieldProblemText(check.problem, check.line, fields.url)}`;
+  if (anchor === null) return `Enter saves it as line ${check.line}`;
+  return check.stale ? attemptFooter(`save line ${check.line}`) : `Enter saves line ${check.line}`;
 }

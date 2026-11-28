@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type RefObject } from 'react';
 import type { Anchor } from '../document/anchor';
 import { useConfirmationLifetime, useUndo } from '../line-changes/Confirmation';
+import type { NameFormDraft } from '../line-changes/NameForm';
 import { lineMoved, offersUndo, type Confirmed, type Outcome } from '../line-changes/outcomes';
 import { chromeMessage } from '../requests';
 import { readMappings } from '../stored-document';
@@ -47,6 +48,7 @@ export function ListView({ sayWhatEnterDoes, showTextView, headerControls, heade
   const [editor, setEditor] = useState<OpenEditor | null>(null);
   // Whether *Add mapping*'s Name form is open; an editor and the form are never open together.
   const [adding, setAdding] = useState(false);
+  const [addDraft, setAddDraft] = useState<NameFormDraft | undefined>(undefined);
   // While the editor's or the form's change awaits its reply, every other edit waits, so the reply lands on what sent it (G21).
   const [waiting, setWaiting] = useState(false);
   const [editorSays, setEditorSays] = useState('Enter does nothing');
@@ -84,19 +86,21 @@ export function ListView({ sayWhatEnterDoes, showTextView, headerControls, heade
   // Opening an editor or the Name form is the user's next action: the confirmation and its Undo end (G15), and
   // either closes the other, storing nothing. An editor's line is the row's, number and exact text, from the
   // read this view rendered, which no later read moves (G13).
-  const openEditor = (anchor: Anchor) => {
+  const openEditor = (anchor: Anchor, returnTo?: NameFormDraft) => {
     count.current += 1;
     focus.line.current = anchor.line;
     setConfirmed(null);
     // The editor says what Enter does in it; the pencil that opened it goes without a blur.
     setFocused(null);
     setAdding(false);
-    setEditor({ opened: count.current, anchor });
+    setAddDraft(undefined);
+    setEditor({ opened: count.current, anchor, returnTo });
   };
   const openForm = () => {
     setConfirmed(null);
     setFocused(null);
     setEditor(null);
+    setAddDraft(undefined);
     setAdding(true);
   };
   const actions = useLatest({
@@ -119,10 +123,24 @@ export function ListView({ sayWhatEnterDoes, showTextView, headerControls, heade
       if (outcome.kind === 'moved') return revealMove(outcome.line);
       setEditor(null);
       setAdding(false);
+      setAddDraft(undefined);
       focus.ask(outcome.kind === 'removed' ? 'undo' : { line: focus.line.current });
     },
-    editInstead: openEditor,
+    editInstead: (anchor) => openEditor(anchor, editor?.returnTo),
+    editFromAdd: (anchor, draft) => openEditor(anchor, draft),
     closeEditor: () => {
+      setFocused(null);
+      if (editor?.returnTo !== undefined) {
+        setAddDraft(editor.returnTo);
+        setEditor(null);
+        setAdding(true);
+        return;
+      }
+      focus.ask({ line: place?.line ?? focus.line.current });
+      setEditor(null);
+    },
+    finishEditor: () => {
+      setFocused(null);
       focus.ask({ line: place?.line ?? focus.line.current });
       setEditor(null);
     },
@@ -135,6 +153,7 @@ export function ListView({ sayWhatEnterDoes, showTextView, headerControls, heade
     // Cancel: the form gives the focus back to whichever *Add mapping* control opened it.
     closeForm: () => {
       if (addOrigin.current === 'inline') returnToInline.current = true;
+      setAddDraft(undefined);
       setAdding(false);
     },
     addFocus: setFocused,
@@ -165,6 +184,7 @@ export function ListView({ sayWhatEnterDoes, showTextView, headerControls, heade
     <AddMapping
       document={stored}
       open={adding}
+      initialDraft={addDraft}
       header={headerControls}
       showLabel={headerLabels}
       restoreFocusOnCancel={addOrigin.current !== 'inline'}
@@ -172,7 +192,7 @@ export function ListView({ sayWhatEnterDoes, showTextView, headerControls, heade
       waiting={waiting}
       onOpen={actions.add}
       onSaved={actions.stored}
-      onEditInstead={actions.editInstead}
+      onEditInstead={actions.editFromAdd}
       onCancel={actions.closeForm}
       onBusy={actions.busy}
       onTyped={actions.typed}
@@ -372,7 +392,9 @@ function useLatest(actions: ListActions): ListActions {
       focusRow: (control) => latest.current.focusRow(control),
       stored: (outcome) => latest.current.stored(outcome),
       editInstead: (anchor) => latest.current.editInstead(anchor),
+      editFromAdd: (anchor, draft) => latest.current.editFromAdd(anchor, draft),
       closeEditor: () => latest.current.closeEditor(),
+      finishEditor: () => latest.current.finishEditor(),
       add: () => latest.current.add(),
       closeForm: () => latest.current.closeForm(),
       addFocus: (on) => latest.current.addFocus(on),

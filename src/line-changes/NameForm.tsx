@@ -14,14 +14,15 @@
 import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { readDocument, type Mapping } from '../document/grammar';
 import { insertionPoint, insertMapping, type InsertResult } from '../document/insertion';
-import { mappingOfPage } from '../document/page-mapping';
+import { pageMatch } from '../document/page-mapping';
 import { findSection, namedSections, type HeadingIdentity } from '../document/sections';
 import { checkMapping, fieldProblems, type FieldProblem } from '../document/validation';
 import { useEscape } from '../escape';
 import { send, type InsertReply } from '../requests';
+import { copiedFieldOf, useCopyFeedback, type CopyFeedback } from './copy-feedback';
 import { useTextLine } from './field-line';
 import { editInsteadText, fieldProblemText, refusedValuesText, takenNameText } from './field-problems';
-import { copyField, copySays, MappingFieldsGroup, type FieldName, type Said } from './MappingField';
+import { copySays, fieldCopyId, MappingFieldsGroup, type FieldName } from './MappingField';
 import { insertedOutcome, type Outcome } from './outcomes';
 import { SectionChoice, sectionOptionLabels, type SectionOption } from './SectionChoice';
 import { ThisPage } from './ThisPage';
@@ -30,14 +31,23 @@ import './name-form.css';
 
 /**
  * What the form names: the page the popup was opened on, with its address and title when Chrome granted them
- * (E5); or a link, with the address and title of the page it is on as Chrome gave them, and the address of
- * the tab the popup was opened on, which *This page is* follows (G10); or nothing: the form *Add mapping*
- * opens has no page, so no address to start the URL with and no *This page is* (G11).
+ * (E5); or a link, with its address and the address and title of the page it is on as Chrome gave them (G11);
+ * or nothing: the form *Add mapping* opens has no page, so no address to start the URL with and no *This page is* (G11).
  */
 export type NameSubject =
   | { kind: 'page'; url: string | undefined; title: string | undefined }
-  | { kind: 'link'; url: string; pageUrl: string | undefined; pageTitle: string | undefined; tabUrl: string | undefined }
+  | { kind: 'link'; url: string; pageUrl: string | undefined; pageTitle: string | undefined }
   | { kind: 'none' };
+
+/** Snapshot of an in-progress Name form so Cancel from a row editor opened via *Edit instead* or *This page/link is* restores it. */
+export interface NameFormDraft {
+  name: string;
+  url: string;
+  note: string;
+  heading: HeadingIdentity | null;
+  touched: { name: boolean; url: boolean };
+  dirty: boolean;
+}
 
 export interface NameFormProps {
   /** The stored document as last read. */
@@ -45,12 +55,16 @@ export interface NameFormProps {
   /** The name to start with: empty, the Name row's typed text, or what was typed before a form a command or menu item asked for showed. */
   name: string;
   subject: NameSubject;
+  /** Previously captured form state when returning from a cancelled row editor opened via *Edit instead* or *This page/link is*. */
+  initialDraft?: NameFormDraft;
+  /** Host-shared copy feedback coordinator so Copy buttons in the active view share one transient "Copied" state. */
+  copyFeedback?: CopyFeedback;
   /** The name field, where the form starts, which a host gives the focus as the notice of what is new does. */
   start: RefObject<HTMLInputElement | null>;
   /** Called with the stored insert's outcome, which the host confirms. */
   onSaved(outcome: Outcome): void;
-  /** Opens the editor of line N as the document the form last rendered holds it, leaving the form. */
-  onEdit(line: number): void;
+  /** Opens the editor of line N as the document the form last rendered holds it, passing a snapshot of this form. */
+  onEdit(line: number, draft: NameFormDraft): void;
   /** Leaves the form, storing nothing; never while Save awaits its reply. */
   onCancel(): void;
   /** What Enter does on Cancel, which leaves for the host's view: `Enter returns to search` in the popup (L2). */
@@ -72,6 +86,8 @@ export function NameForm({
   document: stored,
   name: startName,
   subject,
+  initialDraft,
+  copyFeedback,
   start,
   onSaved,
   onEdit,
@@ -82,14 +98,14 @@ export function NameForm({
   initiallyTouched = false,
   sayWhatEnterDoes,
 }: NameFormProps) {
-  const [name, setName] = useState(startName);
-  const [url, setUrl] = useState(subject.kind === 'none' ? '' : (subject.url ?? ''));
-  const [note, setNote] = useState('');
-  const [touched, setTouched] = useState({ name: false, url: false });
-  const dirtyRef = useRef(initiallyTouched);
+  const [name, setName] = useState(initialDraft?.name ?? startName);
+  const [url, setUrl] = useState(initialDraft?.url ?? (subject.kind === 'none' ? '' : (subject.url ?? '')));
+  const [note, setNote] = useState(initialDraft?.note ?? '');
+  const [touched, setTouched] = useState(initialDraft?.touched ?? { name: false, url: false });
+  const dirtyRef = useRef(initialDraft?.dirty ?? initiallyTouched);
   const [attempted, setAttempted] = useState(false);
   // The heading as named when chosen, found again by that identity at every read, never by its position (G9).
-  const [heading, setHeading] = useState<HeadingIdentity | null>(null);
+  const [heading, setHeading] = useState<HeadingIdentity | null>(initialDraft?.heading ?? null);
   // Why the last save stored nothing, until a value changes.
   const [refusal, setRefusal] = useState<{ text: string; field?: FieldName } | null>(null);
   const problemBaseId = useId();
@@ -97,8 +113,8 @@ export function NameForm({
   const inFlight = useRef(false);
   const saveButton = useRef<HTMLButtonElement>(null);
   const previewLineRef = useRef<HTMLPreElement>(null);
-  // What the last copy came to, until a value changes or Save is sent.
-  const [said, setSaid] = useState<Said | null>(null);
+  const localFeedback = useCopyFeedback();
+  const feedback = copyFeedback ?? localFeedback;
   const [focusedOn, setFocusedOn] = useState<FormControl | null>('field');
   const [copyFocused, setCopyFocused] = useState<FieldName | null>(null);
   const focusOn = (control: FormControl) => (focused: boolean) =>
@@ -112,8 +128,9 @@ export function NameForm({
   // Each field's own problem, so an untouched empty name never hides an invalid URL.
   const problems = useMemo(() => fieldProblems({ name, url, note }), [name, url, note]);
   const point = insertionPoint(read.lines, heading);
-  const tabUrl = subject.kind === 'link' ? subject.tabUrl : subject.kind === 'page' ? subject.url : undefined;
-  const thisPage = tabUrl === undefined ? undefined : mappingOfPage(read.mappings, tabUrl);
+  const matchedUrl = subject.kind === 'none' ? undefined : subject.url;
+  const matched = matchedUrl === undefined ? undefined : pageMatch(read.mappings, matchedUrl);
+  const thisPage = matched?.mapping;
   const optionLabels = useMemo(() => sectionOptionLabels(read.lines, sections), [read.lines, sections]);
   const chosen = heading === null ? undefined : findSection(read.lines, heading);
   const chosenSectionIndex = chosen === undefined ? -1 : sections.findIndex((section) => section.heading.first === chosen.heading.first);
@@ -156,7 +173,7 @@ export function NameForm({
     setSaving(true);
     onBusy?.(true);
     setRefusal(null);
-    setSaid(null);
+    feedback.clear();
     const reply = await send({ kind: 'insert', name, url, note, heading });
     onBusy?.(false);
     if (reply.kind === 'applied') {
@@ -173,7 +190,7 @@ export function NameForm({
   // Leaving for the editor waits for Save's reply, which would otherwise close the editor opened meanwhile;
   // leaving the form waits for it too, so a refusal is said where the values still are (G21).
   const edit = (line: number) => {
-    if (!inFlight.current) onEdit(line);
+    if (!inFlight.current) onEdit(line, { name, url, note, heading, touched, dirty: dirtyRef.current });
   };
   const cancel = () => {
     if (!inFlight.current) onCancel();
@@ -184,16 +201,16 @@ export function NameForm({
     cancel();
     return true;
   });
-  // Inside the click or key handler, which the clipboard needs (S14); it waits for Save's reply, as the form's
-  // other actions do.
+  // Inside the click or key handler, which the clipboard needs (S14); refuses empty fields (G31) and waits for Save's reply.
   const copy = (field: FieldName) => {
-    if (!inFlight.current) copyField(field, { name, url, note }[field], setSaid);
+    const value = { name, url, note }[field];
+    if (!inFlight.current && value !== '') feedback.copy(fieldCopyId(field), value);
   };
   const change = (field: FieldName, set: (value: string) => void) => (value: string) => {
     dirtyRef.current = true;
     if (field === 'name' || field === 'url') setTouched((current) => (current[field] ? current : { ...current, [field]: true }));
     setRefusal(null);
-    setSaid(null);
+    feedback.clear();
     set(value);
   };
 
@@ -221,10 +238,13 @@ export function NameForm({
   const where = describeWhere(result, point, chosenSectionIndex === -1 ? undefined : optionLabels[chosenSectionIndex]);
   // The host's footer is fixed, so this holds no typed or stored text, which can be as long as the document.
   const editsInstead = focusedOn === 'this-page' ? thisPage?.line : focusedOn === 'edit-instead' ? takenBy?.line : undefined;
+  const values = { name, url, note };
+  const copiedField = copiedFieldOf(feedback.copiedId);
+  const copyError = feedback.error !== null && feedback.error.id.startsWith('field-') ? feedback.error.text : null;
   const enterSays = saving
     ? 'Saving · Enter does nothing until it is stored'
     : copyFocused !== null
-      ? copySays(copyFocused)
+      ? copySays(copyFocused, values[copyFocused] === '')
       : focusedOn === 'cancel'
         ? cancelSays
         : editsInstead !== undefined
@@ -274,11 +294,21 @@ export function NameForm({
               {hostOf(subject.url) ? <p className="subject-host">{hostOf(subject.url)}</p> : null}
             </>
           )}
-          {thisPage && <ThisPage key={thisPage.key} mapping={thisPage} waiting={saving} onEdit={edit} onFocusChange={focusOn('this-page')} />}
+          {matched && (
+            <ThisPage
+              key={matched.mapping.key}
+              mapping={matched.mapping}
+              more={matched.more}
+              subject={subject.kind === 'link' ? 'link' : 'page'}
+              waiting={saving}
+              onEdit={edit}
+              onFocusChange={focusOn('this-page')}
+            />
+          )}
         </div>
       )}
       <MappingFieldsGroup
-        values={{ name, url, note }}
+        values={values}
         invalid={{
           name: takenBy !== null || result.kind === 'name-taken' || nameProblemVisible !== null || refusal?.field === 'name',
           url: urlProblemVisible !== null || refusal?.field === 'url',
@@ -289,6 +319,7 @@ export function NameForm({
         // keeps its name and the focus (G9, G32).
         readOnly={saving}
         waiting={saving}
+        copiedField={copiedField}
         nameInput={start}
         onChange={(field, value) => change(field, field === 'name' ? setName : field === 'url' ? setUrl : setNote)(value)}
         onCopy={copy}
@@ -302,7 +333,7 @@ export function NameForm({
           onChoose={(index) => {
             if (index !== chosenIndex) dirtyRef.current = true;
             setRefusal(null);
-            setSaid(null);
+            feedback.clear();
             setHeading(index === 0 ? null : sections[index - 1]!.identity);
           }}
           onConfirm={() => saveButton.current?.focus()}
@@ -341,9 +372,9 @@ export function NameForm({
           {editInsteadText(takenBy)}
         </button>
       )}
-      {said !== null && (
-        <p className={said.alert ? 'form-said refused' : 'form-said'} role={said.alert ? 'alert' : 'status'}>
-          {said.text}
+      {copyError !== null && (
+        <p className="form-said refused" role="alert">
+          {copyError}
         </p>
       )}
       <div className="form-actions">

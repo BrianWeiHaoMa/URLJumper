@@ -208,10 +208,10 @@ test('a page whose address a mapping has says what it is called, in search and i
   const doc = `news  https://n.example/\nstocks  ${address}\nshares  ${address}\n`;
   await extension.seedStorage({ mappings: doc });
   let { page, popup } = await popupOn(extension, address);
-  await expect(popup.locator('.view-content > .this-page')).toHaveText('This page is "stocks"');
+  await expect(popup.locator('.view-content > .this-page')).toHaveText('This page is "stocks" (+1 more)');
   await checkFitAndAccessibility(popup);
   await popup.getByRole('button', { name: 'Name this page' }).click();
-  await expect(popup.locator('.subject .this-page')).toHaveText('This page is "stocks"');
+  await expect(popup.locator('.subject .this-page')).toHaveText('This page is "stocks" (+1 more)');
   await checkFitAndAccessibility(popup);
   await nameField(popup).fill('portfolio');
   await expect(problem(popup)).toHaveText('');

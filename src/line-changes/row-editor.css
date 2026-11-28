@@ -14,11 +14,17 @@
   gap: 8px;
 }
 
-.row-editor-main-actions,
-.row-editor-secondary-actions {
+.row-editor-main-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: stretch;
+  gap: 8px;
+}
+
+.row-editor-secondary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 

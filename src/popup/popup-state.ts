@@ -11,7 +11,7 @@ import type { Usage } from '../document/score';
 import type { OpenMode } from '../open-intent';
 import type { PopupSettingsView, Theme } from '../preferences';
 import type { JumpReply, JumpRequest, LoadExampleReply } from '../requests';
-import type { NameSubject } from '../line-changes/NameForm';
+import type { NameFormDraft, NameSubject } from '../line-changes/NameForm';
 import { offersUndo, undoFooter, type Confirmed, type Outcome } from '../line-changes/outcomes';
 import { move, newList, page, relist, sameList, scroll, type ListState } from './list-state';
 import type { MappingRow } from './Row';
@@ -38,14 +38,22 @@ export interface Opener {
   asks: NameSubject | undefined;
 }
 
+/** Snapshot of the Name form that opened a row editor via *Edit instead* or *This page/link is*, restored on Cancel. */
+export interface NameReturn {
+  subject: NameSubject;
+  fromCommandOrMenu: boolean;
+  preTyped: boolean;
+  draft: NameFormDraft;
+}
+
 /**
  * Search, the Name form opened with a name to start with, a line's editor opened on its anchor with the
  * argument row's argument (`opened` counts the openings, so each starts afresh), or settings.
  */
 type View =
   | { kind: 'search' }
-  | { kind: 'name'; name: string; subject: NameSubject; opened: number; fromCommandOrMenu: boolean; preTyped: boolean }
-  | { kind: 'editor'; anchor: Anchor; argument: string | null; opened: number }
+  | { kind: 'name'; name: string; subject: NameSubject; opened: number; fromCommandOrMenu: boolean; preTyped: boolean; initialDraft?: NameFormDraft }
+  | { kind: 'editor'; anchor: Anchor; argument: string | null; opened: number; returnTo?: NameReturn }
   | { kind: 'settings' };
 
 export interface State {
@@ -96,8 +104,9 @@ export type Action =
   | { kind: 'load-example-refused'; message: string }
   | { kind: 'name'; name: string }
   | { kind: 'cancel' }
+  | { kind: 'close-editor' }
   | { kind: 'settings' }
-  | { kind: 'edit'; anchor: Anchor; argument: string | null }
+  | { kind: 'edit'; anchor: Anchor; argument: string | null; returnTo?: NameReturn }
   | { kind: 'changed'; outcome: Outcome; now: number }
   | { kind: 'undone'; outcome: Outcome }
   | { kind: 'confirmation-ended'; id: number };
@@ -196,15 +205,28 @@ function reduceAction(state: State, action: Action): State {
     case 'name':
       return withForm(state, action.name, { kind: 'page', url: state.opener?.url, title: state.opener?.title }, false, false);
     case 'cancel':
+      if (state.view.kind === 'editor' && state.view.returnTo !== undefined) {
+        const { subject, fromCommandOrMenu, preTyped, draft } = state.view.returnTo;
+        return withForm(state, draft.name, subject, fromCommandOrMenu, preTyped, draft);
+      }
+      return { ...state, view: { kind: 'search' } };
+    case 'close-editor':
       return { ...state, view: { kind: 'search' } };
     case 'settings':
       // Opening settings is the user's next action: the confirmation and its Undo end (G15).
       return { ...state, view: { kind: 'settings' }, focused: null, message: null, confirmed: null };
     case 'edit':
       // Opening the editor is the user's next action: the confirmation and its Undo end (G15).
+      // A chained *Edit instead* inside an editor preserves the Name form return target.
       return {
         ...state,
-        view: { kind: 'editor', anchor: action.anchor, argument: action.argument, opened: state.count + 1 },
+        view: {
+          kind: 'editor',
+          anchor: action.anchor,
+          argument: action.argument,
+          opened: state.count + 1,
+          returnTo: action.returnTo ?? (state.view.kind === 'editor' ? state.view.returnTo : undefined),
+        },
         focused: null,
         message: null,
         confirmed: null,
@@ -244,8 +266,21 @@ function reduceAction(state: State, action: Action): State {
   }
 }
 
-function withForm(state: State, name: string, subject: NameSubject, fromCommandOrMenu: boolean, preTyped: boolean): State {
-  return { ...state, view: { kind: 'name', name, subject, opened: state.count + 1, fromCommandOrMenu, preTyped }, focused: null, confirmed: null, count: state.count + 1 };
+function withForm(
+  state: State,
+  name: string,
+  subject: NameSubject,
+  fromCommandOrMenu: boolean,
+  preTyped: boolean,
+  initialDraft?: NameFormDraft,
+): State {
+  return {
+    ...state,
+    view: { kind: 'name', name, subject, opened: state.count + 1, fromCommandOrMenu, preTyped, initialDraft },
+    focused: null,
+    confirmed: null,
+    count: state.count + 1,
+  };
 }
 
 /**

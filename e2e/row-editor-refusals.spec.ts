@@ -145,8 +145,8 @@ test('an argument row after stale Save and Edit again copies the new stored URL 
   await editor.editAgain.click();
   await expect(editor.url).toHaveValue('https://y.example/?q=%s');
   const tabs = await extension.tabUrls();
-  await editor.copyLink.click();
-  await expect(editor.said).toHaveText('Copied the link');
+  await editor.copyFilledLink.click();
+  await expect(editor.copyStatus).toHaveText('Copied');
   expect(await clipboardText(page)).toBe('https://new.example/search?q=lo-fi%20beats');
   expect(await extension.tabUrls()).toEqual(tabs);
   expect(await jumps()).toEqual([]);

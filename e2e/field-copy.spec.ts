@@ -77,8 +77,8 @@ for (const activation of ['click', 'Enter'] as const) {
         await expect(page.locator('footer')).toHaveCount(0);
         if (activation === 'Enter') await page.keyboard.press('Enter');
         else await copy.click();
-        await expect(editor.said).toHaveAttribute('role', 'status');
-        await expect(editor.said).toHaveText(`Copied the ${word}`);
+        await expect(editor.copyStatus).toHaveAttribute('role', 'status');
+        await expect(editor.copyStatus).toHaveText('Copied');
         // The status is one state whatever the field and value, judged once: each pass takes seconds.
         if (word === 'name' && value === loaded) await checkAccessibilityInBothSchemes(page);
         await clipboardPage.bringToFront();
@@ -94,7 +94,7 @@ for (const activation of ['click', 'Enter'] as const) {
       await input.focus();
       await page.keyboard.press('End');
       await page.keyboard.type('x');
-      await expect(editor.said).toHaveCount(0);
+      await expect(editor.copyStatus).toHaveCount(0);
       await input.fill(loaded);
     }
     expect(await changes()).toEqual([]);
@@ -122,8 +122,8 @@ test('popup search editor copies each unsaved field and names its Enter action, 
     // A copy's focus and its status are each one state whatever the field, judged once: each pass takes seconds.
     if (word === 'name') await checkFitAndAccessibility(popup);
     await popup.keyboard.press('Enter');
-    await expect(editor.said).toHaveAttribute('role', 'status');
-    await expect(editor.said).toHaveText(`Copied the ${word}`);
+    await expect(editor.copyStatus).toHaveAttribute('role', 'status');
+    await expect(editor.copyStatus).toHaveText('Copied');
     expect(await clipboardText(page)).toBe(edited);
     await expect(input).toHaveValue(edited);
     expect(await changes()).toEqual([]);
@@ -154,8 +154,8 @@ test('popup List editor copies the unsaved note by click, storing and opening no
   await expect(popup.locator('footer')).toHaveText('Enter copies the note');
   await checkFitAndAccessibility(popup);
   await editor.copyNote.click();
-  await expect(editor.said).toHaveAttribute('role', 'status');
-  await expect(editor.said).toHaveText('Copied the note');
+  await expect(editor.copyStatus).toHaveAttribute('role', 'status');
+  await expect(editor.copyStatus).toHaveText('Copied');
   expect(await clipboardText(page)).toBe(note);
   await expect(editor.note).toHaveValue(note);
   expect(await changes()).toEqual([]);
@@ -221,8 +221,8 @@ for (const activation of ['click', 'Enter'] as const) {
         await expect(popup.locator('footer')).toHaveText(`Enter copies the ${word}`);
         if (activation === 'Enter') await popup.keyboard.press('Enter');
         else await copy.click();
-        await expect(form.said).toHaveAttribute('role', 'status');
-        await expect(form.said).toHaveText(`Copied the ${word}`);
+        await expect(form.copyStatus).toHaveAttribute('role', 'status');
+        await expect(form.copyStatus).toHaveText('Copied');
         if (word === 'name') await checkFitAndAccessibility(popup);
         expect(await clipboardText(page)).toBe(value);
         await expect(input).toHaveValue(value);
@@ -233,7 +233,7 @@ for (const activation of ['click', 'Enter'] as const) {
         await input.focus();
         await popup.keyboard.press('End');
         await popup.keyboard.type('x');
-        await expect(form.said).toHaveCount(0);
+        await expect(form.copyStatus).toHaveCount(0);
         await input.fill(values[0]!);
       }
     }
@@ -264,8 +264,8 @@ test('popup Add mapping copies its typed name by Enter with the copy footer, sto
   await expect(popup.locator('footer')).toHaveText('Enter copies the name');
   await checkFitAndAccessibility(popup);
   await popup.keyboard.press('Enter');
-  await expect(form.said).toHaveAttribute('role', 'status');
-  await expect(form.said).toHaveText('Copied the name');
+  await expect(form.copyStatus).toHaveAttribute('role', 'status');
+  await expect(form.copyStatus).toHaveText('Copied');
   expect(await clipboardText(page)).toBe(name);
   await expect(form.name).toHaveValue(name);
   expect(await changes()).toEqual([]);
@@ -299,8 +299,8 @@ test('options Add mapping copies its invalid URL by click, storing and opening n
   await expect(page.locator('footer')).toHaveCount(0);
   await checkAccessibilityInBothSchemes(page);
   await form.copyUrl.click();
-  await expect(form.said).toHaveAttribute('role', 'status');
-  await expect(form.said).toHaveText('Copied the URL');
+  await expect(form.copyStatus).toHaveAttribute('role', 'status');
+  await expect(form.copyStatus).toHaveText('Copied');
   await checkAccessibilityInBothSchemes(page);
   await clipboardPage.bringToFront();
   expect(await clipboardText(clipboardPage)).toBe(url);

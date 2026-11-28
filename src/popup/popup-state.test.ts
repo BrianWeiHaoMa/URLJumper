@@ -400,3 +400,44 @@ describe("the pencils' keys (G32, L2)", () => {
     expect(editControlsOf([{ group: 'name', name: 'st' }], undefined)).toBe(editControlsOf([{ group: 'name', name: 'other' }], undefined));
   });
 });
+
+describe('Name form capture return from row editor (G8, G10, G11, G14)', () => {
+  const anchorA = { line: 1, text: 'st                   https://st.example/' };
+  const anchorB = { line: 2, text: 'stocks               https://stocks.example/' };
+  const returnTo = {
+    subject: { kind: 'link' as const, url: 'https://link.example/x', pageUrl: 'https://host.example/', pageTitle: 'Host' },
+    fromCommandOrMenu: true,
+    preTyped: false,
+    draft: {
+      name: 'st',
+      url: 'https://link.example/x',
+      note: 'my note',
+      heading: { texts: ['\\ Work'], before: 0 },
+      touched: { name: true, url: false },
+      dirty: true,
+    },
+  };
+
+  test('cancel from an editor opened from NameForm restores NameForm with subject, fields, and section; chained Edit instead preserves it', () => {
+    const edited = run(ready(), { kind: 'edit', anchor: anchorA, argument: null, returnTo });
+    expect(edited.view).toMatchObject({ kind: 'editor', anchor: anchorA, returnTo });
+    const chained = run(edited, { kind: 'edit', anchor: anchorB, argument: null });
+    expect(chained.view).toMatchObject({ kind: 'editor', anchor: anchorB, returnTo });
+    const restored = run(chained, { kind: 'cancel' });
+    expect(restored.view).toMatchObject({
+      kind: 'name',
+      name: 'st',
+      subject: returnTo.subject,
+      fromCommandOrMenu: true,
+      preTyped: false,
+      initialDraft: returnTo.draft,
+    });
+  });
+
+  test('unchanged Save (close-editor) and changed Save/Delete return to search instead of reopening NameForm', () => {
+    const edited = run(ready(), { kind: 'edit', anchor: anchorA, argument: null, returnTo });
+    expect(run(edited, { kind: 'close-editor' }).view).toEqual({ kind: 'search' });
+    expect(run(edited, { kind: 'changed', outcome: saved, now: NOW }).view).toEqual({ kind: 'search' });
+    expect(run(edited, { kind: 'changed', outcome: removed, now: NOW }).view).toEqual({ kind: 'search' });
+  });
+});

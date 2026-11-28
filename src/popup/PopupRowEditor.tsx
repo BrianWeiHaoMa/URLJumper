@@ -7,6 +7,7 @@
 import { useRef, useState } from 'react';
 import type { Anchor } from '../document/anchor';
 import { mappingOfLine } from '../document/grammar';
+import { useCopyFeedback } from '../line-changes/copy-feedback';
 import type { Outcome } from '../line-changes/outcomes';
 import { RowEditor } from '../line-changes/RowEditor';
 import { COPY_TAB_URL_SAYS } from '../settings/copy-tab-url';
@@ -32,20 +33,25 @@ interface PopupRowEditorProps {
   tabId: number | undefined;
   /** The notice of what is new, while it shows. */
   notice: Notice;
+  /** Whether Cancel/Back returns to an in-progress Name form instead of Search. */
+  returnsToNameForm?: boolean;
   onStored(outcome: Outcome): void;
   onEditInstead(anchor: Anchor): void;
   onBack(): void;
+  onUnchanged(): void;
 }
 
-export function PopupRowEditor({ document, anchor, argument, tabUrl, windowId, tabId, notice, onStored, onEditInstead, onBack }: PopupRowEditorProps) {
+export function PopupRowEditor({ document, anchor, argument, tabUrl, windowId, tabId, notice, returnsToNameForm = false, onStored, onEditInstead, onBack, onUnchanged }: PopupRowEditorProps) {
   const layout = useFitToViewport();
   const nameField = useRef<HTMLInputElement>(null);
+  const copyFeedback = useCopyFeedback();
   const [enterSays, setEnterSays] = useState('Enter does nothing');
   const [copyFocused, setCopyFocused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [backFocused, setBackFocused] = useState(false);
   const openingInText = useRef(false);
   const row = listedRow(anchor, argument);
+  const backSays = returnsToNameForm ? 'Enter returns to the Name form, storing nothing' : 'Enter closes the editor, storing nothing';
   const openInText = async (line: number): Promise<void> => {
     if (openingInText.current) return;
     openingInText.current = true;
@@ -80,7 +86,7 @@ export function PopupRowEditor({ document, anchor, argument, tabUrl, windowId, t
         <div className="view-content" ref={layout.content}>
           {/* Above the fields, as in the List view's editor, for a URL to paste over the line's own. */}
           <div className="settings-action editor-copy">
-            <CopyTabUrl url={tabUrl} onFocusChange={setCopyFocused} />
+            <CopyTabUrl url={tabUrl} feedback={copyFeedback} onFocusChange={setCopyFocused} />
           </div>
           <RowEditor
             document={document}
@@ -91,12 +97,15 @@ export function PopupRowEditor({ document, anchor, argument, tabUrl, windowId, t
             onStored={onStored}
             onEditInstead={onEditInstead}
             onBack={onBack}
+            onUnchanged={onUnchanged}
+            cancelSays={backSays}
+            copyFeedback={copyFeedback}
             onBusy={setBusy}
             sayWhatEnterDoes={setEnterSays}
           />
         </div>
       </div>
-      <footer className="footer">{footerWithNotice(backFocused && !busy ? 'Enter closes the editor, storing nothing' : copyFocused ? COPY_TAB_URL_SAYS : enterSays, notice)}</footer>
+      <footer className="footer">{footerWithNotice(backFocused && !busy ? backSays : copyFocused ? COPY_TAB_URL_SAYS : enterSays, notice)}</footer>
     </main>
   );
 }

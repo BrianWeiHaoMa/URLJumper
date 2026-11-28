@@ -7,11 +7,12 @@
 // row editor for *Edit "‹name›" instead*, and makes every other edit wait while the form's Save awaits its reply
 // (G21); Cancel stores nothing and gives the focus back to the control (G32). It writes only through the form's
 // insert (R1).
-import { useId, useLayoutEffect, useRef } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { anchorAt, type Anchor } from '../document/anchor';
 import { PlusIcon } from '../icons';
-import { NameForm, type NameSubject } from '../line-changes/NameForm';
+import { useCopyFeedback } from '../line-changes/copy-feedback';
+import { NameForm, type NameFormDraft, type NameSubject } from '../line-changes/NameForm';
 import type { Outcome } from '../line-changes/outcomes';
 import { CopyTabUrl } from './CopyTabUrl';
 
@@ -22,6 +23,8 @@ interface AddMappingProps {
   document: string;
   /** Whether the form is open. */
   open: boolean;
+  /** Captured form state when returning from a cancelled row editor opened via *Edit instead*. */
+  initialDraft?: NameFormDraft;
   /** The host's place for the view's controls in its header; none until it is drawn, and the control with it. */
   header: HTMLElement | null | undefined;
   /** Whether to show a visible label beside the plus icon (full settings page). */
@@ -35,8 +38,8 @@ interface AddMappingProps {
   onOpen(): void;
   /** Called with the stored insert's outcome, which the view confirms; the view closes the form. */
   onSaved(outcome: Outcome): void;
-  /** Opens the row editor on the line as the document the form rendered holds it; the view closes the form. */
-  onEditInstead(anchor: Anchor): void;
+  /** Opens the row editor on the line as the document the form rendered holds it, capturing this form's state. */
+  onEditInstead(anchor: Anchor, draft: NameFormDraft): void;
   onCancel(): void;
   onBusy(busy: boolean): void;
   /** Called as the user types in the form: their next action, which ends a confirmation an Undo sent before it opened (G15). */
@@ -49,6 +52,7 @@ interface AddMappingProps {
 export function AddMapping({
   document,
   open,
+  initialDraft,
   header,
   showLabel = false,
   restoreFocusOnCancel = true,
@@ -67,6 +71,10 @@ export function AddMapping({
   const form = useRef<HTMLElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
   const heading = useId();
+  const copyFeedback = useCopyFeedback();
+  useEffect(() => {
+    if (!open) copyFeedback.clear();
+  }, [open, copyFeedback.clear]);
   // Set by Cancel, so the control it brings back takes the focus the form had, never leaving it on nothing (G32).
   const cancelled = useRef(false);
   // The form shown from its top, whole where it fits: Chrome's own scroll to its focused name field would leave a
@@ -114,21 +122,25 @@ export function AddMapping({
         </h2>
         {openerTab && (
           <div className="settings-action list-name-form-copy">
-            <CopyTabUrl url={openerTab.url} onFocusChange={(on) => onFocusChange(on ? 'copy' : null)} />
+            <CopyTabUrl url={openerTab.url} feedback={copyFeedback} onFocusChange={(on) => onFocusChange(on ? 'copy' : null)} />
           </div>
         )}
         <NameForm
           document={document}
           name=""
           subject={NO_PAGE}
+          initialDraft={initialDraft}
+          copyFeedback={copyFeedback}
           start={nameField}
           onSaved={onSaved}
           // The line's anchor from the document this render's form shows, never from a later read (G13).
-          onEdit={(line) => {
+          onEdit={(line, draft) => {
+            copyFeedback.clear();
             const anchor = anchorAt(document, line);
-            if (anchor !== undefined) onEditInstead(anchor);
+            if (anchor !== undefined) onEditInstead(anchor, draft);
           }}
           onCancel={() => {
+            copyFeedback.clear();
             cancelled.current = true;
             onCancel();
           }}

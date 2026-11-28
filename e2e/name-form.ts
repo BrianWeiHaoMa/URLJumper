@@ -14,6 +14,7 @@ export function nameForm(page: Page) {
     copyName: form.getByRole('button', { name: 'Copy name', exact: true }),
     copyUrl: form.getByRole('button', { name: 'Copy URL', exact: true }),
     copyNote: form.getByRole('button', { name: 'Copy note', exact: true }),
+    copyStatus: form.locator('.copy-status'),
     said: form.locator('.form-said'),
     /** The Section choice, shown when the document has headings, and its options. */
     sections: form.getByRole('listbox', { name: 'Section' }),
