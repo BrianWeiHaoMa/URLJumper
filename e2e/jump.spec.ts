@@ -138,7 +138,7 @@ test('every %s is filled with the encoded argument or removed without one; any o
   expect(Object.keys((await extension.readStorage()).usage as object).sort()).toEqual([`p\n${plain}`, `q\n${alias}`]);
 });
 
-test("a navigation Chrome refuses fails with Chrome's message and opens no tab, the use already recorded", async ({ extension }) => {
+test("a navigation Chrome refuses fails with Chrome's message, opens no tab, and records no use (G26)", async ({ extension }) => {
   await extension.seedStorage({ mappings: 'crash  chrome://crash/\n' });
   const tabsBefore = await pageTabs(extension);
   expect(await extension.sendRequest(newTab('crash', 'chrome://crash/'))).toEqual({
@@ -146,18 +146,17 @@ test("a navigation Chrome refuses fails with Chrome's message and opens no tab, 
     message: "I'm sorry. I'm afraid I can't do that.",
   });
   expect(await pageTabs(extension)).toEqual(tabsBefore);
-  // The use is recorded before the navigation is asked for.
-  expect(((await extension.readStorage()).usage as Record<string, number[]>)['crash\nchrome://crash/']).toHaveLength(1);
+  expect('usage' in (await extension.readStorage())).toBe(false);
 });
 
-test("a use Chrome refuses to store fails with Chrome's message, and nothing opens", async ({ extension, site }) => {
-  const page = site.pageUrl('Never opened');
+test('a post-navigation usage write Chrome refuses on quota still opens the tab and replies opened (G26)', async ({ extension, site }) => {
+  const page = site.pageUrl('Opened despite quota');
   await extension.seedStorage({ mappings: `full  ${page}\n` });
   await extension.fillStorage(16);
-  const tabsBefore = await pageTabs(extension);
 
-  expect(await extension.sendRequest(newTab('full', page))).toEqual({ kind: 'storage-failed', message: 'Resource::kQuotaBytes quota exceeded' });
-  expect(await pageTabs(extension)).toEqual(tabsBefore);
+  const { reply } = await jumpToNewTab(extension, newTab('full', page));
+  expect(reply).toEqual({ kind: 'opened' });
+  await expect.poll(() => extension.tabUrls()).toContain(page);
   expect('usage' in (await extension.readStorage())).toBe(false);
 });
 

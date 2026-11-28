@@ -293,10 +293,11 @@ describe('the footer says what Enter does (L2)', () => {
 describe('a jump awaiting its reply (G4, G6, L2)', () => {
   const say = (state: State, editLine?: number) => footer(state, state.list.selected, true, false, editLine);
 
-  test('sent, it is pending and the last refusal goes; refused, it is no longer pending and says why', () => {
-    const refusedOnce = run(ready(), typed('st'), { kind: 'jump-refused', message: 'Not opened. Chrome said: Cannot navigate.' });
+  test('sent, it is pending and clears any confirmation or refusal; done clears pending for background jumps; refused clears pending and says why', () => {
+    const refusedOnce = run(ready(), typed('st'), { kind: 'undone', outcome: saved }, { kind: 'jump-refused', message: 'Not opened. Chrome said: Cannot navigate.' });
     const pending = run(refusedOnce, { kind: 'jump-sent' });
-    expect(pending).toMatchObject({ jumping: true, message: null });
+    expect(pending).toMatchObject({ jumping: true, message: null, confirmed: null });
+    expect(run(pending, { kind: 'jump-done' })).toMatchObject({ jumping: false, message: null });
     expect(run(pending, { kind: 'jump-refused', message: 'Not opened. Chrome said: Cannot navigate.' })).toMatchObject({ jumping: false, message: 'Not opened. Chrome said: Cannot navigate.' });
   });
 
@@ -322,8 +323,9 @@ describe('a jump awaiting its reply (G4, G6, L2)', () => {
 describe('the jump a row asks for (G6), sent by the component alone (R4)', () => {
   const st = mappingRow(run(ready(), typed('st')), 0);
 
-  test('New tab: the mapping as stored, made active, in the window the popup was opened in when Chrome said which', () => {
+  test('New tab: the mapping as stored, active or inactive, in the window the popup was opened in when Chrome said which', () => {
     expect(jumpRequest(st, 'new-tab', opener())).toStrictEqual({ kind: 'jump', name: 'st', url: 'https://st.example/', argument: null, mode: 'new-tab', active: true, windowId: 3 });
+    expect(jumpRequest(st, 'new-tab', opener(), false)).toStrictEqual({ kind: 'jump', name: 'st', url: 'https://st.example/', argument: null, mode: 'new-tab', active: false, windowId: 3 });
     const noWindow = { kind: 'jump', name: 'st', url: 'https://st.example/', argument: null, mode: 'new-tab', active: true };
     expect(jumpRequest(st, 'new-tab', opener({ windowId: undefined }))).toStrictEqual(noWindow);
     expect(jumpRequest(st, 'new-tab', undefined)).toStrictEqual(noWindow);

@@ -206,7 +206,7 @@ test('a record for another window, or one written over ten seconds ago, is not h
 });
 
 for (const order of ['document', 'smart'] as const) {
-  test(`under ${order} order a navigation Chrome refuses keeps the popup open with Chrome's message, also after the use redraws the list`, async ({ extension, site }) => {
+  test(`under ${order} order a navigation Chrome refuses keeps the popup open with Chrome's message and records no use`, async ({ extension, site }) => {
     const cat = site.pageUrl('Cat');
     await extension.seedStorage({ mappings: `cat  ${cat}\ncrash  chrome://crash/\n`, ...(order === 'smart' ? { searchOrder: 'smart' } : {}) });
     const { popup } = await popupOnNewPage(extension, site);
@@ -217,15 +217,15 @@ for (const order of ['document', 'smart'] as const) {
     await popup.keyboard.press('Enter');
     const message = popup.getByRole('alert');
     await expect(message).toHaveText("Not opened. Chrome said: I'm sorry. I'm afraid I can't do that.");
-    // The use was recorded before Chrome refused; under Smart order it moves crash first, a new list.
-    await expect.poll(async () => ((await extension.readStorage()).usage as Record<string, number[]> | undefined)?.['crash\nchrome://crash/']?.length).toBe(1);
-    await expect.poll(() => names(popup)).toEqual(order === 'smart' ? ['crash', 'cat'] : ['cat', 'crash']);
+    // A refused navigation never records a use (G26), so Smart order does not promote crash.
+    expect('usage' in (await extension.readStorage())).toBe(false);
+    await expect.poll(() => names(popup)).toEqual(['cat', 'crash']);
     await expect(message).toHaveText("Not opened. Chrome said: I'm sorry. I'm afraid I can't do that.");
     await expect(popup.getByRole('combobox')).toHaveValue('c');
     // A later change of storage redraws the list again, and the message stays.
     const stored = await extension.readStorage();
     await extension.seedStorage({ ...stored, mappings: `${stored.mappings}dog  ${site.pageUrl('Dog')}\n` });
-    await expect.poll(() => names(popup)).toEqual(order === 'smart' ? ['crash', 'cat'] : ['cat', 'crash']);
+    await expect.poll(() => names(popup)).toEqual(['cat', 'crash']);
     await expect(popup.getByRole('option')).toHaveCount(2);
     await popup.waitForTimeout(300);
     await expect(message).toHaveText("Not opened. Chrome said: I'm sorry. I'm afraid I can't do that.");
@@ -282,26 +282,17 @@ test('a long refusal never hides the selected row, and Enter opens the selected 
   await expect.poll(() => tabsSince(extension, before).map((tab) => tab.url())).toEqual([urls[1]]);
 });
 
-test('a jump whose use Chrome refuses to store keeps the popup open, says why, and opens nothing; Enter tries again', async ({ extension, site }) => {
-  await extension.seedStorage({ mappings: `full  ${site.pageUrl('Never opened')}\n` });
+test('a jump whose post-navigation usage write Chrome refuses on quota still opens the tab and closes the popup (G26)', async ({ extension, site }) => {
+  const destination = site.pageUrl('Opened despite quota');
+  await extension.seedStorage({ mappings: `full  ${destination}\n` });
   await extension.fillStorage(16);
   const { popup } = await popupOnNewPage(extension, site);
-  const jumps = await watchRequests(extension.worker, 'jump');
   await popup.keyboard.type('full');
   await expect(footer(popup)).toHaveText('Enter opens it in a new tab · Shift+Enter in this tab');
-  const tabs = await extension.tabUrls();
-  await popup.keyboard.press('Enter');
-  const refused = 'Not opened, because URLJumper could not save this use of it. Chrome said: Resource::kQuotaBytes quota exceeded';
-  await expect(popup.getByRole('alert')).toHaveText(refused);
-  await expect(popup.getByRole('combobox')).toHaveValue('full');
-  expect(await extension.tabUrls()).toEqual(tabs);
+  const before = new Set(extension.context.pages());
+  await closingPopup(popup, () => popup.keyboard.press('Enter'));
+  await expect.poll(() => tabsSince(extension, before).map((tab) => tab.url())).toEqual([destination]);
   expect('usage' in (await extension.readStorage())).toBe(false);
-  await checkFitAndAccessibility(popup);
-  await expect(footer(popup)).toHaveText('Enter opens it in a new tab · Shift+Enter in this tab');
-  await popup.keyboard.press('Enter');
-  await expect.poll(jumps).toHaveLength(2);
-  await expect(popup.getByRole('alert')).toHaveText(refused);
-  expect(await extension.tabUrls()).toEqual(tabs);
 });
 
 for (const gesture of ['two quick Enter presses', 'a held Enter'] as const) {
@@ -384,8 +375,14 @@ for (const gesture of ['click', 'Enter'] as const) {
     const { popup } = await popupOnNewPage(extension, site);
     const { open } = upgradeNotice(popup);
     await expect(open).toBeVisible();
-    // The jump reaches the worker, whose reply then waits on its read of the document.
-    await slowWorkerReads(extension.worker, 'mappings', 2_000);
+    // The jump reaches the worker, whose navigation then waits before opening the tab.
+    await extension.worker.evaluate(() => {
+      const create = chrome.tabs.create.bind(chrome.tabs);
+      chrome.tabs.create = (async (props: chrome.tabs.CreateProperties) => {
+        await new Promise((resolve) => setTimeout(resolve, 3_000));
+        return create(props);
+      }) as typeof chrome.tabs.create;
+    });
     const before = new Set(extension.context.pages());
     await popup.getByRole('option').first().click();
     await expect(footer(popup)).toHaveText('Opening · Enter only closes the notice until it opens');
@@ -396,7 +393,7 @@ for (const gesture of ['click', 'Enter'] as const) {
     await expect.poll(() => extension.tabUrls()).toContain(extension.url('whats-new.html'));
     expect('upgradeNotice' in (await extension.readStorage())).toBe(false);
     await expect.poll(() => tabsSince(extension, before).map((tab) => tab.url())).toEqual([go]);
-    expect(((await extension.readStorage()).usage as Record<string, number[]>)[`go\n${go}`]).toHaveLength(1);
+    await expect.poll(async () => ((await extension.readStorage()).usage as Record<string, number[]> | undefined)?.[`go\n${go}`]?.length).toBe(1);
   });
 }
 
@@ -450,8 +447,14 @@ test("a New tab jump opens in the popup's window, though another window takes th
   await popup.keyboard.type('mail');
   await expect(footer(popup)).toHaveText(/^Enter opens it in a new tab/);
   const before = new Set((await tabs()).map(({ id }) => id));
-  // The worker reads the document for a second before it records the use and opens the tab.
-  await slowWorkerReads(extension.worker, 'mappings', 1_000);
+  // Delay navigation in the worker for a second so another window can take focus before tabs.create runs.
+  await extension.worker.evaluate(() => {
+    const create = chrome.tabs.create.bind(chrome.tabs);
+    chrome.tabs.create = (async (props: chrome.tabs.CreateProperties) => {
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      return create(props);
+    }) as typeof chrome.tabs.create;
+  });
   await popup.keyboard.press('Enter');
   await new Promise((resolve) => setTimeout(resolve, 150));
   await extension.worker.evaluate((id) => chrome.windows.update(id, { focused: true }), other.id!);

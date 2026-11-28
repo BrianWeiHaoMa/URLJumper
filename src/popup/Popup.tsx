@@ -8,7 +8,7 @@
 // the editor show the notice of what is new (G25). A footer says what Enter does. Everything shown derives
 // from storage, read when the popup opens and again after every change; a mapping opens only through the
 // worker's jump, sent from the popup's Enter handler or a row's click handler (R4), never from anything else.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type MouseEvent, type WheelEvent as ReactWheelEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type MouseEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { anchorAt } from '../document/anchor';
 import { isEmptyDocument } from '../document/example';
@@ -48,19 +48,17 @@ import { PopupRowEditor } from './PopupRowEditor';
 import { PopupSettings, SettingsGear } from './PopupSettings';
 import { Row, rowId, type MappingRow } from './Row';
 import { RowPencils } from './RowPencils';
+import { isBackgroundModifier, isPageKey, useListWheel } from './search-navigation';
 import { useSelectionInView } from './selection-in-view';
 import { useFitToViewport } from './fit-to-viewport';
 import { footerWithNotice } from './upgrade-notice';
 import { UpgradeNotice, useUpgradeNotice } from './UpgradeNotice';
 
 const STORED_KEYS = ['mappings', 'usage', 'searchOrder', 'themePref', 'popupSettingsView', 'upgradeNotice'];
-// Pixels of wheel movement that move the window by one row.
-const WHEEL_ROW_PIXELS = 40;
 
 export function Popup() {
   const [state, dispatch] = useReducer(reduce, undefined, initialState);
   const [hoveredPencil, setHoveredPencil] = useState<string | null>(null);
-  const wheel = useRef(0);
   const searchBox = useRef<HTMLInputElement>(null);
   // Sized before the popup fits itself to the viewport, which then measures the search bar as its text grew it (G7).
   useFieldLine(searchBox);
@@ -116,9 +114,9 @@ export function Popup() {
     beforeClose.current = hook;
   }, []);
   const closing = useRef(false);
-  const jump = async (row: MappingRow, mode: OpenMode) => {
+  const jump = async (row: MappingRow, mode: OpenMode, active = true) => {
     if (!ready || jumpPending.current || loadExamplePending.current) return;
-    const request = jumpRequest(row, mode, state.opener);
+    const request = jumpRequest(row, mode, state.opener, active);
     if (request === undefined) {
       dispatch({ kind: 'message', message: 'Not opened: Chrome did not say which tab this popup was opened on.' });
       return;
@@ -126,7 +124,12 @@ export function Popup() {
     jumpPending.current = true;
     dispatch({ kind: 'jump-sent' });
     const reply = await send(request);
-    if (reply.kind === 'opened') return window.close();
+    if (reply.kind === 'opened') {
+      if (active) return window.close();
+      jumpPending.current = false;
+      dispatch({ kind: 'jump-done' });
+      return;
+    }
     jumpPending.current = false;
     dispatch({ kind: 'jump-refused', message: notOpened(reply) });
   };
@@ -152,7 +155,7 @@ export function Popup() {
     if (ready && !jumpPending.current && !loadExamplePending.current) dispatch({ kind: 'settings' });
   };
   // The Name row opens the form with its text, whatever the mode (G4); every other row opens its mapping.
-  const act = (row: SearchRow, mode: OpenMode) => (row.group === 'name' ? openForm(row.name) : void jump(row, mode));
+  const act = (row: SearchRow, mode: OpenMode, active = true) => (row.group === 'name' ? openForm(row.name) : void jump(row, mode, active));
   // The one way a line's editor opens: on `line` as the read this popup shows holds it, its number and exact
   // text from that one read, which no later read moves (G13); with the argument row's argument, else none.
   const openEditor = (line: number, argument: string | null) => {
@@ -205,12 +208,17 @@ export function Popup() {
       if (event.key !== 'Enter') return;
       event.preventDefault();
       if (!event.repeat) openForm('');
+    } else if (!event.ctrlKey && !event.metaKey && !event.altKey && event.target !== layout.view.current && isPageKey(event.key) !== 0) {
+      event.preventDefault();
+      dispatch({ kind: 'page', direction: isPageKey(event.key) as 1 | -1 });
     } else if (event.key === 'Enter') {
       event.preventDefault();
       if (event.repeat) return;
       const acted = selection.actedOn();
       const selected = acted === null ? undefined : state.list.rows[acted];
-      if (selected) act(selected, event.shiftKey ? other : state.mode);
+      if (!selected) return;
+      if (isBackgroundModifier(event)) act(selected, 'new-tab', false);
+      else act(selected, event.shiftKey ? other : state.mode, true);
     }
   };
   useEffect(() => {
@@ -219,16 +227,24 @@ export function Popup() {
     return () => document.removeEventListener('keydown', listener);
   }, []);
 
-  const onRowClick = (row: SearchRow, event: MouseEvent) => act(row, event.shiftKey ? other : state.mode);
-
-  const onWheel = (event: ReactWheelEvent) => {
-    const pixels = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY : event.deltaY * WHEEL_ROW_PIXELS;
-    wheel.current += event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? pixels * WINDOW_ROWS : pixels;
-    const rows = Math.trunc(wheel.current / WHEEL_ROW_PIXELS);
-    if (rows === 0) return;
-    wheel.current -= rows * WHEEL_ROW_PIXELS;
-    dispatch({ kind: 'scroll', rows });
+  const onRowClick = (row: SearchRow, event: MouseEvent) => {
+    if (isBackgroundModifier(event)) act(row, 'new-tab', false);
+    else act(row, event.shiftKey ? other : state.mode, true);
   };
+
+  const onRowAuxClick = (row: SearchRow, event: MouseEvent) => {
+    if (event.button !== 1) return;
+    event.preventDefault();
+    act(row, 'new-tab', false);
+  };
+
+  useListWheel({
+    view: layout.view,
+    list: state.list,
+    typed: state.typed,
+    active: state.view.kind === 'search' && !firstRun,
+    onScroll: (rows) => dispatch({ kind: 'scroll', rows }),
+  });
 
   const storedDocument = state.stored?.document;
   const pageUrl = state.opener?.url;
@@ -406,7 +422,7 @@ export function Popup() {
             </p>
           )}
           {list.rows.length > 0 && (
-            <div className="rows-area" onWheel={onWheel}>
+            <div className="rows-area">
               {/* Pressing a row keeps the focus, and with it the typing, in the search box. */}
               <ul id="rows" className="rows" role="listbox" aria-label="Mappings" onMouseDown={(event) => event.preventDefault()}>
                 {shown.map((row, i) => (
@@ -419,6 +435,7 @@ export function Popup() {
                     selected={selection.shown === list.top + i}
                     pencilHovered={row.group !== 'name' && hoveredPencil === row.mapping.key}
                     onClick={(event) => onRowClick(row, event)}
+                    onAuxClick={(event) => onRowAuxClick(row, event)}
                   />
                 ))}
               </ul>

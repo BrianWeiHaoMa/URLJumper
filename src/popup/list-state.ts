@@ -24,10 +24,19 @@ export function newList(input: SearchInput): ListState {
   return { rows: found, blank, selected: !blank && found.length > 0 ? 0 : null, top: 0 };
 }
 
-/** The list for `input` after a storage change: the same rows keep their selection and window; other rows are a new list. */
+/**
+ * The list for `input` after a storage change (G3): identical rows keep their selection and window; a pure
+ * reorder of the same listed rows follows the selected row by key and keeps it in the window; any change to
+ * which rows are listed starts a new list.
+ */
 export function relist(list: ListState, input: SearchInput): ListState {
   const next = newList(input);
-  return sameList(list, next) ? { ...list, rows: next.rows } : next;
+  if (sameList(list, next)) return { ...list, rows: next.rows };
+  if (!sameMembership(list, next)) return next;
+  if (list.selected === null) return { ...list, rows: next.rows };
+  const selectedKey = rowKey(list.rows[list.selected]!);
+  const index = next.rows.findIndex((row) => rowKey(row) === selectedKey);
+  return index === -1 ? next : select({ ...list, rows: next.rows }, index);
 }
 
 /** Whether `next` holds the rows `list` holds, for blank text or typed alike: the list a storage change keeps. */
@@ -44,6 +53,20 @@ export function move(list: ListState, step: 1 | -1): ListState {
   if (count === 0) return list;
   if (list.selected === null) return step === 1 ? select(list, list.top) : list;
   return select(list, (list.selected + step + count) % count);
+}
+
+/**
+ * The list paged down or up by one seven-row window without wrapping (F13, G3). With nothing selected on a
+ * blank box, only the window moves so Enter still opens nothing until Down is pressed.
+ */
+export function page(list: ListState, direction: 1 | -1): ListState {
+  const count = list.rows.length;
+  if (count === 0) return list;
+  if (list.selected === null) return scroll(list, direction * WINDOW_ROWS);
+  const maxTop = Math.max(0, count - WINDOW_ROWS);
+  const selected = clamp(list.selected + direction * WINDOW_ROWS, 0, count - 1);
+  const top = clamp(list.top + direction * WINDOW_ROWS, 0, maxTop);
+  return { ...list, selected, top };
 }
 
 /** The list with its window moved by `rows` (negative for up), kept inside the list, and the selection kept inside the window. */
@@ -69,10 +92,31 @@ function sameRows(a: readonly SearchRow[], b: readonly SearchRow[]): boolean {
   return a.length === b.length && a.every((row, i) => rowIdentity(row) === rowIdentity(b[i]!));
 }
 
-function rowIdentity(row: SearchRow): string {
+function sameMembership(a: ListState, b: ListState): boolean {
+  if (a.blank !== b.blank || a.rows.length !== b.rows.length) return false;
+  const counts = new Map<string, number>();
+  for (const row of a.rows) {
+    const key = rowKey(row);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  for (const row of b.rows) {
+    const key = rowKey(row);
+    const remaining = counts.get(key);
+    if (remaining === undefined || remaining === 0) return false;
+    counts.set(key, remaining - 1);
+  }
+  return true;
+}
+
+function rowKey(row: SearchRow): string {
   if (row.group === 'name') return `name\n${row.name}`;
   const argument = row.group === 'argument' ? row.argument : '';
-  return `${row.group}\n${row.mapping.line}\n${row.mapping.key}\n${argument}`;
+  const note = row.group === 'note' ? (row.mapping.note ?? '') : '';
+  return `${row.group}\n${row.mapping.key}\n${argument}\n${note}`;
+}
+
+function rowIdentity(row: SearchRow): string {
+  return `${row.group === 'name' ? '' : row.mapping.line}\n${rowKey(row)}`;
 }
 
 function clamp(value: number, low: number, high: number): number {

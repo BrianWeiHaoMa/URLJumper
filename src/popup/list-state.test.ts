@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { SearchInput } from '../document/search';
-import { move, newList, outsideWindow, relist, sameList, scroll, type ListState } from './list-state';
+import { move, newList, outsideWindow, page, relist, sameList, scroll, type ListState } from './list-state';
 
 const NOW = Date.UTC(2026, 9, 18, 12);
 
@@ -106,8 +106,62 @@ test('a storage change that changes the rows starts a new list, as G3 starts one
   // A new list whose selection is again the first row at the top is still a new list.
   const first = newList(input(lines(20), 'm'));
   expect(sameList(first, relist(first, input(['m0  x:0', ...lines(20)], 'm')))).toBe(false);
+});
+
+test('a pure background reorder keeps the selected mapping by key and keeps it in the window (G3)', () => {
+  // On a Down-selected blank box, a Smart-order reorder follows the selected mapping (m1) to its new index.
   const blank = move(newList(input(lines(20), '')), 1);
-  const reordered = relist(blank, input(lines(20), '', { order: 'smart', usage: { ['m20\nhttps://e.example/20']: [NOW] } }));
-  expect(names(reordered)[0]).toBe('m20');
-  expect([reordered.selected, reordered.top]).toEqual([null, 0]);
+  expect([names(blank)[blank.selected!], blank.selected, blank.top]).toEqual(['m1', 0, 0]);
+  const reorderedBlank = relist(blank, input(lines(20), '', { order: 'smart', usage: { ['m20\nhttps://e.example/20']: [NOW] } }));
+  expect(names(reorderedBlank)[0]).toBe('m20');
+  expect([names(reorderedBlank)[reorderedBlank.selected!], reorderedBlank.selected, reorderedBlank.top]).toEqual(['m1', 1, 0]);
+
+  // On a blank box with nothing selected, a reorder leaves nothing selected.
+  const unselected = scroll(newList(input(lines(20), '')), 4);
+  const reorderedUnselected = relist(unselected, input(lines(20), '', { order: 'smart', usage: { ['m20\nhttps://e.example/20']: [NOW] } }));
+  expect([reorderedUnselected.selected, reorderedUnselected.top]).toEqual([null, 4]);
+
+  // At row 10 of a typed list, promoting m10 to the top keeps m10 selected and moves the window to include it.
+  const atRow10 = repeat(newList(input(lines(20), 'm')), 1, 9);
+  expect([names(atRow10)[atRow10.selected!], atRow10.selected, atRow10.top]).toEqual(['m10', 9, 3]);
+  const promoted = relist(atRow10, input(lines(20), 'm', { order: 'smart', usage: { ['m10\nhttps://e.example/10']: [NOW] } }));
+  expect([names(promoted)[promoted.selected!], promoted.selected, promoted.top]).toEqual(['m10', 0, 0]);
+
+  // Promoting an unrelated row above m10 shifts m10 from index 9 to index 10 and keeps m10 selected and visible.
+  const shifted = relist(atRow10, input(lines(20), 'm', { order: 'smart', usage: { ['m20\nhttps://e.example/20']: [NOW] } }));
+  expect([names(shifted)[shifted.selected!], shifted.selected, shifted.top]).toEqual(['m10', 10, 4]);
+
+  // Changing a note-matched row's visible note alters the listed row and starts a new list.
+  const notes = move(newList(input(['alpha  x:1  \\ topic first', 'beta  x:2  \\ topic second'], 'topic')), 1);
+  expect(names(notes)[notes.selected!]).toBe('beta');
+  const noteChanged = relist(notes, input(['alpha  x:1  \\ topic rewritten', 'beta  x:2  \\ topic second'], 'topic'));
+  expect([names(noteChanged)[noteChanged.selected!], noteChanged.selected]).toEqual(['alpha', 0]);
+});
+
+test('PageDown and PageUp step by seven without wrapping, and leave a blank box unselected (F13, G3)', () => {
+  const list = newList(input(lines(20), 'm'));
+  const p1 = page(list, 1);
+  expect([p1.selected, p1.top]).toEqual([7, 7]);
+  const p2 = page(p1, 1);
+  expect([p2.selected, p2.top]).toEqual([14, 13]);
+  const p3 = page(p2, 1);
+  expect([p3.selected, p3.top]).toEqual([19, 13]);
+  // Does not wrap at the end.
+  expect(page(p3, 1)).toEqual(p3);
+
+  const up1 = page(p3, -1);
+  expect([up1.selected, up1.top]).toEqual([12, 6]);
+  const up2 = page(up1, -1);
+  expect([up2.selected, up2.top]).toEqual([5, 0]);
+  const up3 = page(up2, -1);
+  expect([up3.selected, up3.top]).toEqual([0, 0]);
+  expect(page(up3, -1)).toEqual(up3);
+
+  // On a blank box with nothing selected, PageDown and PageUp move only the window; Down selects the window's top row.
+  const blank = newList(input(lines(20), ''));
+  const pagedBlank = page(blank, 1);
+  expect([pagedBlank.selected, pagedBlank.top]).toEqual([null, 7]);
+  expect(move(pagedBlank, -1).selected).toBeNull();
+  expect(move(pagedBlank, 1).selected).toBe(7);
+  expect(page(pagedBlank, -1)).toEqual({ ...blank, selected: null, top: 0 });
 });

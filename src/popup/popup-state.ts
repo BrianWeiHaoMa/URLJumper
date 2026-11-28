@@ -13,7 +13,7 @@ import type { PopupSettingsView, Theme } from '../preferences';
 import type { JumpReply, JumpRequest, LoadExampleReply } from '../requests';
 import type { NameSubject } from '../line-changes/NameForm';
 import { offersUndo, undoFooter, type Confirmed, type Outcome } from '../line-changes/outcomes';
-import { move, newList, relist, sameList, scroll, type ListState } from './list-state';
+import { move, newList, page, relist, sameList, scroll, type ListState } from './list-state';
 import type { MappingRow } from './Row';
 
 export interface Stored {
@@ -83,11 +83,13 @@ export type Action =
   | { kind: 'opener'; opener: Opener; now: number }
   | { kind: 'typed'; typed: string; now: number }
   | { kind: 'move'; step: 1 | -1 }
+  | { kind: 'page'; direction: 1 | -1 }
   | { kind: 'scroll'; rows: number }
   | { kind: 'flip' }
   | { kind: 'focused'; focused: State['focused'] }
   | { kind: 'message'; message: string | null }
   | { kind: 'jump-sent' }
+  | { kind: 'jump-done' }
   | { kind: 'jump-refused'; message: string }
   | { kind: 'load-example-sent' }
   | { kind: 'load-example-done'; outcome: Outcome; document: string; now: number }
@@ -144,6 +146,16 @@ function reduceAction(state: State, action: Action): State {
       const list = move(state.list, action.step);
       return { ...state, list, selections: state.selections + 1, confirmed: list.selected === state.list.selected ? state.confirmed : null };
     }
+    case 'page': {
+      const list = page(state.list, action.direction);
+      const changed = list.selected !== state.list.selected || list.top !== state.list.top;
+      return {
+        ...state,
+        list,
+        selections: list.selected !== null || changed ? state.selections + 1 : state.selections,
+        confirmed: changed ? null : state.confirmed,
+      };
+    }
     case 'scroll': {
       // Moving the window, which can carry the selection along, is the user's next action too (G15).
       const list = scroll(state.list, action.rows);
@@ -156,7 +168,10 @@ function reduceAction(state: State, action: Action): State {
     case 'message':
       return { ...state, message: action.message };
     case 'jump-sent':
-      return { ...state, jumping: true, message: null };
+      // Dispatching a jump is the user's next action, ending any active confirmation even on middle-click (G15).
+      return { ...state, jumping: true, message: null, confirmed: null };
+    case 'jump-done':
+      return { ...state, jumping: false };
     case 'jump-refused':
       return { ...state, jumping: false, message: action.message };
     case 'load-example-sent':
@@ -253,10 +268,10 @@ function searchInputs(stored: Stored) {
 }
 
 /** The jump for `row` in `mode`: the mapping as stored, the argument only for the argument row (G6), in the popup's window or tab. */
-export function jumpRequest(row: MappingRow, mode: OpenMode, opener: Opener | undefined): JumpRequest | undefined {
+export function jumpRequest(row: MappingRow, mode: OpenMode, opener: Opener | undefined, active = true): JumpRequest | undefined {
   const { name, url } = row.mapping;
   const argument = row.group === 'argument' ? row.argument : null;
-  if (mode === 'new-tab') return { kind: 'jump', name, url, argument, mode, active: true, ...(opener?.windowId === undefined ? {} : { windowId: opener.windowId }) };
+  if (mode === 'new-tab') return { kind: 'jump', name, url, argument, mode, active, ...(opener?.windowId === undefined ? {} : { windowId: opener.windowId }) };
   if (opener?.tabId === undefined) return undefined;
   return { kind: 'jump', name, url, argument, mode, tabId: opener.tabId };
 }

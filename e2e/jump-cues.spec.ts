@@ -196,13 +196,14 @@ test('mode chip distinguishes This tab with tooltip, pencils advertise Ctrl+E, P
   expect(footerHeight).toBeLessThanOrEqual(40);
   await checkFitAndAccessibility(popup);
 
-  // Preferences -> Shortcuts lists Ctrl+E and Shift+Enter.
+  // Preferences -> Shortcuts lists Ctrl+E, Shift+Enter, and Ctrl/⌘+Enter.
   await popup.getByRole('button', { name: 'Settings' }).click();
   const inPopup = popup.locator('.in-popup-shortcut');
-  await expect(inPopup).toHaveCount(2);
+  await expect(inPopup).toHaveCount(3);
   expect(await inPopup.evaluateAll((rows) => rows.map((r) => [r.querySelector('dt')!.textContent, r.querySelector('dd')!.textContent]))).toEqual([
     ['Edit selected mapping', 'Ctrl+E'],
     ['Open in the other tab mode', 'Shift+Enter'],
+    ['Open in a background tab', 'Ctrl/⌘+Enter'],
   ]);
   await checkFitAndAccessibility(popup);
 

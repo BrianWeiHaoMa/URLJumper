@@ -26,6 +26,7 @@ function initialShortcuts(): ShortcutRow[] {
 const IN_POPUP_SHORTCUTS = [
   { description: 'Edit selected mapping', key: 'Ctrl+E' },
   { description: 'Open in the other tab mode', key: 'Shift+Enter' },
+  { description: 'Open in a background tab', key: 'Ctrl/⌘+Enter' },
 ] as const;
 
 interface ShortcutsProps {

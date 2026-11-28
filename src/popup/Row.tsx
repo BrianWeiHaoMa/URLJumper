@@ -27,9 +27,10 @@ interface RowProps {
   /** Whether the pointer is over this row's overlay pencil. */
   pencilHovered?: boolean;
   onClick(event: MouseEvent): void;
+  onAuxClick?(event: MouseEvent): void;
 }
 
-export function Row({ row, typed, index, count, selected, pencilHovered = false, onClick }: RowProps) {
+export function Row({ row, typed, index, count, selected, pencilHovered = false, onClick, onAuxClick }: RowProps) {
   const classes = row.group === 'name' ? 'row' : pencilHovered ? 'row has-pencil pencil-hovered' : 'row has-pencil';
   return (
     <li
@@ -43,6 +44,7 @@ export function Row({ row, typed, index, count, selected, pencilHovered = false,
       aria-posinset={index + 1}
       aria-setsize={count}
       onClick={onClick}
+      onAuxClick={onAuxClick}
     >
       {row.group === 'name' ? <NameRowText name={row.name} /> : <MappingRowText row={row} typed={typed} />}
     </li>
