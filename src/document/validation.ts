@@ -53,6 +53,20 @@ export function checkMapping(fields: MappingFields, mappings: readonly Mapping[]
   return { problem: nameProblem(name) ?? urlProblem(url) ?? noteProblem(note) ?? null, takenBy: holderOfName(mappings, name) ?? null };
 }
 
+/** Each field's own rule violation, judged independently of the other fields (G8, G14). */
+export function fieldProblems(fields: MappingFields): {
+  name: Extract<FieldProblem, { field: 'name' }> | null;
+  url: Extract<FieldProblem, { field: 'url' }> | null;
+  note: Extract<FieldProblem, { field: 'note' }> | null;
+} {
+  const { name, url, note } = wellFormed(fields);
+  return {
+    name: nameProblem(name) ?? null,
+    url: urlProblem(url) ?? null,
+    note: noteProblem(note) ?? null,
+  };
+}
+
 /** The values as they are checked: well-formed, the name and URL trimmed. */
 function wellFormed(fields: MappingFields): MappingFields {
   return { name: fields.name.toWellFormed().trim(), url: fields.url.toWellFormed().trim(), note: fields.note.toWellFormed() };
@@ -69,7 +83,7 @@ export function mappingsBesides(mappings: readonly Mapping[], line: number): Map
   return mappings.filter((mapping) => mapping.line !== line);
 }
 
-function nameProblem(name: string): FieldProblem | undefined {
+function nameProblem(name: string): Extract<FieldProblem, { field: 'name' }> | undefined {
   if (name === '') return { field: 'name', rule: 'empty' };
   if (name.includes('\\')) return { field: 'name', rule: 'backslash' };
   if (LINE_BREAK.test(name)) return { field: 'name', rule: 'line-break' };
@@ -77,7 +91,7 @@ function nameProblem(name: string): FieldProblem | undefined {
 }
 
 // A line break is whitespace, so the URL's whitespace rule covers it.
-function urlProblem(url: string): FieldProblem | undefined {
+function urlProblem(url: string): Extract<FieldProblem, { field: 'url' }> | undefined {
   if (WHITESPACE.test(url)) return { field: 'url', rule: 'whitespace' };
   if (url.includes('\\')) return { field: 'url', rule: 'backslash' };
   if (!hasScheme(url)) return { field: 'url', rule: 'no-scheme' };
@@ -86,7 +100,7 @@ function urlProblem(url: string): FieldProblem | undefined {
 
 // A backslash may stand in a note, as in the Text view: F4's comment starts at the line's first backslash, so a
 // later one reads back as part of the note.
-function noteProblem(note: string): FieldProblem | undefined {
+function noteProblem(note: string): Extract<FieldProblem, { field: 'note' }> | undefined {
   if (LINE_BREAK.test(note)) return { field: 'note', rule: 'line-break' };
   return undefined;
 }

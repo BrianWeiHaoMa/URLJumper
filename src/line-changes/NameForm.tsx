@@ -16,8 +16,9 @@ import { readDocument, type Mapping } from '../document/grammar';
 import { insertionPoint, insertMapping, type InsertResult } from '../document/insertion';
 import { mappingOfPage } from '../document/page-mapping';
 import { findSection, headingName, namedSections, type HeadingIdentity, type Section } from '../document/sections';
-import { checkMapping } from '../document/validation';
+import { checkMapping, fieldProblems, type FieldProblem } from '../document/validation';
 import { send, type InsertReply } from '../requests';
+import { useTextLine } from './field-line';
 import { editInsteadText, fieldProblemText, refusedValuesText, takenNameText } from './field-problems';
 import { copyField, copySays, MappingField, type FieldName, type Said } from './MappingField';
 import { insertedOutcome, type Outcome } from './outcomes';
@@ -88,6 +89,8 @@ export function NameForm({ document: stored, name: startName, subject, start, on
   const result = useMemo(() => insertMapping(stored, { name, url, note }, heading), [stored, name, url, note, heading]);
   // The line that has the name, whatever else the values break (G8); `insertMapping` names only the first problem.
   const takenBy = useMemo(() => checkMapping({ name, url, note: '' }, read.mappings).takenBy, [name, url, read]);
+  // Each field's own problem, so an untouched empty name never hides an invalid URL.
+  const problems = useMemo(() => fieldProblems({ name, url, note }), [name, url, note]);
   const point = insertionPoint(read.lines, heading);
   const tabUrl = subject.kind === 'link' ? subject.tabUrl : subject.kind === 'page' ? subject.url : undefined;
   const thisPage = tabUrl === undefined ? undefined : mappingOfPage(read.mappings, tabUrl);
@@ -97,13 +100,13 @@ export function NameForm({ document: stored, name: startName, subject, start, on
   const options: SectionOption[] = [{ key: 'end', label: 'End of document' }, ...sections.map((section, index) => ({ key: `${section.heading.first}`, label: optionLabels[index]! }))];
   const chosenIndex = heading === null ? 0 : chosenSectionIndex === -1 ? null : 1 + chosenSectionIndex;
   // Pristine empty required fields stay neutral until edited or Save is attempted; Save remains aria-disabled,
-  // and a taken name is always shown beside an untouched empty URL (G8).
-  const pristineEmpty =
-    !attempted &&
-    result.kind === 'invalid' &&
-    ((result.field === 'name' && result.rule === 'empty' && !touched.name && name === '') ||
-      (result.field === 'url' && result.rule === 'no-scheme' && !touched.url && url === ''));
-  const shownProblem = result.kind === 'applied' ? null : problemText(result, point.after + 1, url, takenBy, pristineEmpty) || null;
+  // and each field is judged on its own value so an untouched empty Name never hides an invalid URL or taken name (G8).
+  const namePristineEmpty = !attempted && !touched.name && name === '';
+  const urlPristineEmpty = !attempted && !touched.url && url === '';
+  const nameProblemVisible = problems.name !== null && !namePristineEmpty ? problems.name : null;
+  const urlProblemVisible = problems.url !== null && !urlPristineEmpty ? problems.url : null;
+  const visibleProblems = [nameProblemVisible, urlProblemVisible, problems.note].filter((problem): problem is FieldProblem => problem !== null);
+  const shownProblem = result.kind === 'applied' ? null : problemText(visibleProblems, point.after + 1, url, takenBy, result.kind === 'name-taken' ? result.line : null) || null;
 
   const save = async () => {
     if (inFlight.current) return;
@@ -164,6 +167,7 @@ export function NameForm({ document: stored, name: startName, subject, start, on
   }, [hasSections, takenBy?.line, thisPage?.key]);
 
   const previewText = result.kind === 'applied' ? result.text : null;
+  useTextLine(previewLineRef, previewText);
   useOverflowTabIndex(previewLineRef, previewText);
 
   const where = describeWhere(result, point, chosenSectionIndex === -1 ? undefined : optionLabels[chosenSectionIndex]);
@@ -185,7 +189,7 @@ export function NameForm({ document: stored, name: startName, subject, start, on
               ? 'Enter does nothing'
               : result.kind === 'applied'
                 ? `Enter saves it as line ${result.line}`
-                : `Enter does nothing · ${result.kind === 'name-taken' ? `Line ${result.line} already has this name.` : fieldProblemText(result, point.after + 1, url)}`;
+                : `Enter does nothing · ${result.kind === 'name-taken' ? `Line ${result.line} already has this name.` : fieldProblemText(visibleProblems[0] ?? result, point.after + 1, url)}`;
   // Before the browser paints, so the host's footer never shows its own default in place of the form's.
   useLayoutEffect(() => sayWhatEnterDoes(enterSays), [enterSays, sayWhatEnterDoes]);
 
@@ -225,7 +229,7 @@ export function NameForm({ document: stored, name: startName, subject, start, on
       <MappingField
         field="name"
         value={name}
-        invalid={takenBy !== null || result.kind === 'name-taken' || (!pristineEmpty && result.kind === 'invalid' && result.field === 'name')}
+        invalid={takenBy !== null || result.kind === 'name-taken' || nameProblemVisible !== null}
         describedBy="name-form-problem"
         // Read-only, not disabled, while Save awaits its reply: the line stored is the line previewed, and the field
         // keeps its name and the focus (G9, G32).
@@ -236,8 +240,8 @@ export function NameForm({ document: stored, name: startName, subject, start, on
         onCopy={copy}
         onCopyFocus={setCopyFocused}
       />
-      <MappingField field="url" value={url} invalid={!pristineEmpty && result.kind === 'invalid' && result.field === 'url'} describedBy="name-form-problem" readOnly={saving} waiting={saving} onChange={change('url', setUrl)} onCopy={copy} onCopyFocus={setCopyFocused} />
-      <MappingField field="note" value={note} invalid={result.kind === 'invalid' && result.field === 'note'} describedBy="name-form-problem" readOnly={saving} waiting={saving} onChange={change('note', setNote)} onCopy={copy} onCopyFocus={setCopyFocused} />
+      <MappingField field="url" value={url} invalid={urlProblemVisible !== null} describedBy="name-form-problem" readOnly={saving} waiting={saving} onChange={change('url', setUrl)} onCopy={copy} onCopyFocus={setCopyFocused} />
+      <MappingField field="note" value={note} invalid={problems.note !== null} describedBy="name-form-problem" readOnly={saving} waiting={saving} onChange={change('note', setNote)} onCopy={copy} onCopyFocus={setCopyFocused} />
       {sections.length > 0 && (
         <SectionChoice
           options={options}
@@ -323,16 +327,14 @@ function describeWhere(result: InsertResult, point: { after: number; headingMiss
   return `Line ${line}, at the end of the document`;
 }
 
-type Refused = Exclude<InsertResult, { kind: 'applied' }>;
-
 /**
- * Why Save is blocked (L2): a value's problem, naming the line the mapping would be, and the line that has a
- * taken name, together (G8). A pristine empty required field omits its own prompt while still naming a taken name.
+ * Why Save is blocked (L2): every visible value problem, each naming the line the mapping would be, and the line
+ * that has a taken name, together (G8). Pristine empty required fields are omitted before reaching here.
  */
-function problemText(problem: Refused, line: number, url: string, takenBy: Mapping | null, hideFieldProblem: boolean): string {
-  const field = !hideFieldProblem && problem.kind === 'invalid' ? fieldProblemText(problem, line, url) : '';
-  const taken = takenBy !== null ? takenNameText(takenBy) : problem.kind === 'name-taken' ? `Line ${problem.line} already has this name.` : '';
-  return [field, taken].filter((text) => text !== '').join(' ');
+function problemText(problems: readonly FieldProblem[], line: number, url: string, takenBy: Mapping | null, takenLine: number | null): string {
+  const fields = problems.map((problem) => fieldProblemText(problem, line, url));
+  const taken = takenBy !== null ? takenNameText(takenBy) : takenLine !== null ? `Line ${takenLine} already has this name.` : '';
+  return [...fields, taken].filter((text) => text !== '').join(' ');
 }
 
 /** Section labels: comment text, with `(line N)` appended only when another heading shares the same text (P2). */

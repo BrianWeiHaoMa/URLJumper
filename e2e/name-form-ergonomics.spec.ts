@@ -5,6 +5,7 @@
 // edge-whitespace trimming while inner whitespace stays refused.
 import type { Page } from '@playwright/test';
 import {
+  boxEdgeDrawnWhole,
   checkFit,
   checkFitAndAccessibility,
   exampleFromSpecification,
@@ -308,4 +309,115 @@ test('URL leading and trailing whitespace is trimmed in NameForm and RowEditor w
   await editor.url.press('Enter');
   await expect(popup.getByRole('status')).toHaveText('Changed "a" on line 1');
   expect((await extension.readStorage()).mappings).toBe('a  https://a.example/updated\ntrimmed https://example.com/clean\n');
+});
+
+test('Name form preview draws ordinary and stacked Thai marks whole without clipping while staying one scrollable line', async ({ extension, site }) => {
+  await extension.seedStorage({ mappings: 'a  https://a.example/\n' });
+  const { popup } = await popupOnNewPage(extension, site, 'Preview marks');
+  await popup.getByRole('button', { name: 'Name this page' }).click();
+  const form = nameForm(popup);
+  await form.url.fill('https://a.example/');
+
+  const setPreviewTransparent = (transparent: boolean) =>
+    form.previewLine.evaluate((el: HTMLElement, on) => {
+      const value = on ? 'transparent' : '';
+      el.style.background = value;
+      const code = el.querySelector<HTMLElement>('code');
+      if (code) code.style.background = value;
+    }, transparent);
+
+  for (const [label, sample] of [
+    ['latin', 'gpqyÉ'],
+    ['thai-normal', 'ปั้นฎฏ'],
+    ['thai-stacked', 'ปั้้้ ปุุุ'],
+  ] as const) {
+    await form.name.fill(sample);
+    await checkFitAndAccessibility(popup);
+    await setPreviewTransparent(true);
+    const top = await boxEdgeDrawnWhole(popup, form.previewLine, 'top');
+    await setPreviewTransparent(false);
+    expect(top, `${label} top`).toBe(true);
+  }
+  // Bottom-only stacked Thai marks also raise line-height above the 16px base so lower marks are not clipped.
+  await form.name.fill('ปุุุ');
+  const bottomMarksLineHeight = await form.previewLine.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+  expect(bottomMarksLineHeight).toBeGreaterThan(16);
+  await checkFitAndAccessibility(popup);
+
+  // Long URL with Thai marks stays one keyboard-scrollable line with its top marks uncut.
+  await form.name.fill('ปั้นฎฏ');
+  await form.url.fill(`https://example.com/${'segment/'.repeat(60)}`);
+  const metrics = await form.previewLine.evaluate((el) => ({
+    scrolls: el.scrollWidth > el.clientWidth,
+    tabIndex: el.tabIndex,
+  }));
+  expect(metrics).toEqual({ scrolls: true, tabIndex: 0 });
+  await checkFitAndAccessibility(popup);
+  await setPreviewTransparent(true);
+  expect(await boxEdgeDrawnWhole(popup, form.previewLine, 'top'), 'long thai top').toBe(true);
+  await setPreviewTransparent(false);
+  await popup.close();
+});
+
+test('entering an invalid URL while Name is untouched empty marks URL invalid with alert border and problem text', async ({ extension, site }) => {
+  await extension.seedStorage({ mappings: 'a  https://a.example/\n' });
+  const { popup } = await popupOnNewPage(extension, site, 'Pristine name invalid URL');
+  await popup.getByRole('button', { name: 'Name this page' }).click();
+  const form = nameForm(popup);
+  const resolvedAlert = (page: Page) =>
+    page.evaluate(() => {
+      const probe = document.createElement('span');
+      probe.style.borderColor = 'var(--line-alert)';
+      document.body.append(probe);
+      const color = getComputedStyle(probe).borderColor;
+      probe.remove();
+      return color;
+    });
+  const alertColor = await resolvedAlert(popup);
+  const neutralNameBorder = await form.name.evaluate((el) => getComputedStyle(el).borderColor);
+
+  await form.url.fill('https://example.com/a b');
+  await expect(form.name).toHaveAttribute('aria-invalid', 'false');
+  expect(await form.name.evaluate((el) => getComputedStyle(el).borderColor)).toBe(neutralNameBorder);
+  await expect(form.url).toHaveAttribute('aria-invalid', 'true');
+  expect(await form.url.evaluate((el) => getComputedStyle(el).borderColor)).toBe(alertColor);
+  await expect(form.problem).toHaveText('Line 2: a URL cannot contain spaces or other whitespace.');
+  await expect(form.save).toHaveAttribute('aria-disabled', 'true');
+  await checkFitAndAccessibility(popup);
+
+  // Attempting Save reveals Name's problem while keeping URL's alert border and explanation too.
+  await form.url.press('Enter');
+  await expect(form.name).toHaveAttribute('aria-invalid', 'true');
+  await expect(form.url).toHaveAttribute('aria-invalid', 'true');
+  await expect(form.problem).toHaveText('Line 2 needs a name. Line 2: a URL cannot contain spaces or other whitespace.');
+  await popup.close();
+
+  // Clearing URL while Name is untouched empty marks URL invalid and names the missing URL.
+  const { popup: clearPopup } = await popupOnNewPage(extension, site, 'Pristine name cleared URL');
+  await clearPopup.getByRole('button', { name: 'Name this page' }).click();
+  const clearForm = nameForm(clearPopup);
+  await clearForm.url.fill('');
+  await expect(clearForm.name).toHaveAttribute('aria-invalid', 'false');
+  await expect(clearForm.url).toHaveAttribute('aria-invalid', 'true');
+  await expect(clearForm.problem).toHaveText('Line 2 needs a URL.');
+  await clearPopup.close();
+
+  // Add mapping: typing an invalid URL or clearing it while Name stays untouched empty marks URL invalid.
+  const { popup: listPopup } = await popupOnNewPage(extension, site, 'Add mapping invalid URL');
+  const list = await listViewInPopup(listPopup);
+  await list.addMapping.click();
+  const addForm = nameForm(listPopup);
+  const addAlertColor = await resolvedAlert(listPopup);
+  await addForm.url.fill('not-a-url');
+  await expect(addForm.name).toHaveAttribute('aria-invalid', 'false');
+  await expect(addForm.url).toHaveAttribute('aria-invalid', 'true');
+  expect(await addForm.url.evaluate((el) => getComputedStyle(el).borderColor)).toBe(addAlertColor);
+  await expect(addForm.save).toHaveAttribute('aria-disabled', 'true');
+  await expect(addForm.problem).toHaveText('Line 2: a URL must begin with a scheme, such as https:');
+  await addForm.url.fill('');
+  await expect(addForm.name).toHaveAttribute('aria-invalid', 'false');
+  await expect(addForm.url).toHaveAttribute('aria-invalid', 'true');
+  await expect(addForm.problem).toHaveText('Line 2 needs a URL.');
+  await checkFitAndAccessibility(listPopup);
+  await listPopup.close();
 });

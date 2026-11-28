@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readDocument } from './grammar';
-import { checkMapping, validateMapping, type MappingFields } from './validation';
+import { checkMapping, fieldProblems, validateMapping, type MappingFields } from './validation';
 
 const URL = 'https://s.example/';
 const check = (fields: Partial<MappingFields>, document = '') =>
@@ -104,5 +104,18 @@ describe('every problem at once, for a form that shows them together (G8)', () =
 
   test('neither, for values validateMapping accepts', () => {
     expect(all({ name: 'free' }, document)).toEqual({ problem: null, takenBy: null });
+  });
+
+  test('fieldProblems reports each field independently so an empty name does not hide a URL problem', () => {
+    expect(fieldProblems({ name: '', url: 'https://example.com/a b', note: '' })).toEqual({
+      name: { field: 'name', rule: 'empty' },
+      url: { field: 'url', rule: 'whitespace' },
+      note: null,
+    });
+    expect(fieldProblems({ name: 'ok', url: '  https://example.com/  ', note: 'a\nb' })).toEqual({
+      name: null,
+      url: null,
+      note: { field: 'note', rule: 'line-break' },
+    });
   });
 });

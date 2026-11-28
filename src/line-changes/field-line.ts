@@ -51,9 +51,25 @@ export function useFieldLine(field: RefObject<HTMLInputElement | null>): void {
   });
 }
 
+/**
+ * Sizes a single-line block's `line-height` from `text` so script marks stay whole inside `overflow-y: hidden`
+ * (G7, E8): keeps the stylesheet's line while the ink fits, raises inline `line-height` by whole pixels up to four
+ * font sizes, and clears it back at the base.
+ */
+export function useTextLine(element: RefObject<HTMLElement | null>, text: string | null): void {
+  const sized = useRef<{ element: HTMLElement; text: string } | null>(null);
+  useLayoutEffect(() => {
+    const node = element.current;
+    if (node === null || text === null) return;
+    if (sized.current?.element === node && sized.current.text === text) return;
+    sized.current = { element: node, text };
+    sizeLine(node, text);
+  }, [element, text]);
+}
+
 let pen: CanvasRenderingContext2D | null = null;
 
-function sizeLine(element: HTMLInputElement, text: string): void {
+function sizeLine(element: HTMLElement, text: string): void {
   // The base is the stylesheet's line, read with this rule's own line cleared.
   element.style.lineHeight = '';
   const style = getComputedStyle(element);
