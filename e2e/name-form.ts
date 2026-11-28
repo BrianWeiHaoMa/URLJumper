@@ -27,7 +27,7 @@ export function nameForm(page: Page) {
     previewLine: form.locator('.preview-line'),
     /** Why Save is blocked, or what a Save that stored nothing came to. */
     problem: form.locator('#name-form-problem'),
-    save: form.getByRole('button', { name: 'Save', exact: true }),
+    save: form.getByRole('button', { name: /^(Save|Saving…)$/ }),
     cancel: form.getByRole('button', { name: 'Cancel', exact: true }),
     /** *Edit "‹name›" instead*, offered beside a taken name. */
     editInstead: form.getByRole('button', { name: /^Edit ".*" instead$/s }),

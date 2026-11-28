@@ -15,8 +15,8 @@ export function rowEditor(page: Page) {
     copyName: editor.getByRole('button', { name: 'Copy name', exact: true }),
     copyUrl: editor.getByRole('button', { name: 'Copy URL', exact: true }),
     copyNote: editor.getByRole('button', { name: 'Copy note', exact: true }),
-    save: page.getByRole('button', { name: 'Save', exact: true }),
-    delete: page.getByRole('button', { name: 'Delete', exact: true }),
+    save: page.getByRole('button', { name: /^(Save|Saving…)$/ }),
+    delete: page.getByRole('button', { name: /^(Delete|Deleting…)$/ }),
     copyLink: page.getByRole('button', { name: 'Copy link', exact: true }),
     copyFilledLink: page.getByRole('button', { name: 'Copy filled link', exact: true }),
     /** In the popup, above the fields, in its own editor and the List view's. */
@@ -25,10 +25,10 @@ export function rowEditor(page: Page) {
     copyStatus: editor.locator('.copy-status'),
     /** The primary action row (Save, Cancel, optional move arrows, and separated Delete). */
     moves: page.locator('.row-editor-main-actions'),
-    moveUp: page.getByRole('button', { name: 'Move up', exact: true }),
-    moveDown: page.getByRole('button', { name: 'Move down', exact: true }),
+    moveUp: editor.getByRole('button', { name: /^(Move up|Moving…)$/ }).and(editor.locator('[data-control="move-up"]')),
+    moveDown: editor.getByRole('button', { name: /^(Move down|Moving…)$/ }).and(editor.locator('[data-control="move-down"]')),
     sectionChoice: editor.getByRole('listbox', { name: 'Section', exact: true }),
-    moveToSection: editor.getByRole('button', { name: 'Move to section', exact: true }),
+    moveToSection: editor.getByRole('button', { name: /^(Move to section|Moving…)$/ }).and(editor.locator('[data-control="move-section"]')),
     openInText: page.getByRole('button', { name: 'Open in text', exact: true }),
     cancel: page.getByRole('button', { name: 'Cancel', exact: true }),
     editAgain: page.getByRole('button', { name: 'Edit again', exact: true }),
@@ -38,6 +38,8 @@ export function rowEditor(page: Page) {
     problem: page.locator('.row-editor .form-problem'),
     /** That another line has the name. */
     taken: page.locator('.row-editor-taken-text'),
+    /** Pre-attempt inline notice when another view changed or removed the open row. */
+    preStaleNotice: page.locator('.row-editor-stale-notice'),
     /** What became of a line a Save or Delete found stale, and the line as it now stands when it changed. */
     stale: page.locator('.row-editor-stale-text'),
     staleLine: page.locator('.row-editor-line'),
@@ -45,6 +47,8 @@ export function rowEditor(page: Page) {
     said: page.locator('.row-editor-said'),
     /** In the popup, the row's name and URL as the list showed them, above the editor. */
     header: page.locator('.editor-header-row'),
+    /** In the popup, the editor header's heading ("Edit mapping" or "New mapping"). */
+    title: page.locator('.editor-header .form-title'),
   };
 }
 

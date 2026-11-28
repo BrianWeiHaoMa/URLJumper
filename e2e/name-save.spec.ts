@@ -132,7 +132,7 @@ test('while the save awaits the worker, the form fits and passes the accessibili
   await slowWorkerReads(extension.worker, 'mappings', 60_000);
   await popup.keyboard.press('Enter');
   await expect(footer(popup)).toHaveText('Saving · Enter does nothing until it is stored');
-  await expect(popup.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-disabled', 'true');
+  await expect(popup.getByRole('button', { name: 'Saving…', exact: true })).toHaveAttribute('aria-disabled', 'true');
   await checkFitAndAccessibility(popup);
   await expect(footer(popup)).toHaveText('Saving · Enter does nothing until it is stored');
 });

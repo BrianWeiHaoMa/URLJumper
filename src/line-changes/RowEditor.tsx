@@ -34,8 +34,10 @@ import {
   saveCheck,
   textViewLine,
   whatBecameOf,
+  whyImmovable,
   type Became,
   type EditorControl,
+  type Pending,
 } from './row-editor';
 import { EditorButtons, EditorMessages, SectionMove, type Change, type EditorActions, type Stale } from './RowEditorControls';
 import { sectionOptionLabels, type SectionOption } from './SectionChoice';
@@ -71,6 +73,8 @@ export interface RowEditorProps {
   sayWhatEnterDoes(text: string): void;
   /** Called with true as a change is sent and with false as its reply lands, so a host can hold its other edits meanwhile (G21). */
   onBusy?(busy: boolean): void;
+  /** Called when *Edit again* re-anchors the editor on the updated line or on `null` when the line vanished (G13). */
+  onAnchorChange?(anchor: Anchor | null): void;
 }
 
 export function RowEditor({
@@ -88,6 +92,7 @@ export function RowEditor({
   copyFeedback,
   sayWhatEnterDoes,
   onBusy,
+  onAnchorChange,
 }: RowEditorProps) {
   const baseId = useId();
   const problemId = `${baseId}-problem`;
@@ -99,7 +104,6 @@ export function RowEditor({
   const localFeedback = useCopyFeedback();
   const feedback = copyFeedback ?? localFeedback;
   const check = useMemo(() => saveCheck(stored, anchor, fields), [stored, anchor, fields]);
-  const textLine = useMemo(() => (anchor === null ? undefined : textViewLine(stored, anchor)), [stored, anchor]);
   // Once per read of the document, which can be ten thousand lines.
   const moves = useMemo(() => (offersMoves && anchor !== null ? movesAdmitted(stored, anchor) : null), [offersMoves, stored, anchor]);
   const sectionState = useMemo(() => {
@@ -131,6 +135,14 @@ export function RowEditor({
   }, [offersMoves, stored, anchor, pickedHeading]);
   const writes = useWrites(onStored, onUnchanged ?? onBack, onBusy, feedback.clear);
   const { busy, stale, said, setSaid } = writes;
+  const textLine = useMemo(() => (anchor === null || stale !== null ? undefined : textViewLine(stored, anchor)), [stored, anchor, stale]);
+  const preStaleNotice = useMemo(() => {
+    if (!check.stale || stale !== null || anchor === null) return null;
+    const became = whatBecameOf(stored, anchor);
+    return became.kind === 'changed'
+      ? `This line was changed in another view (now line ${became.now.line}).`
+      : 'This line was removed or renamed in another view.';
+  }, [check.stale, stale, anchor, stored]);
 
   const actions: EditorActions = {
     save: () => {
@@ -140,12 +152,19 @@ export function RowEditor({
       if (anchor !== null) void writes.write('delete', () => deleteLine(anchor));
     },
     move: (direction) => {
-      if (anchor !== null && moves !== null && moves[direction].kind !== 'immovable') void writes.write('move', () => moveLine(anchor, direction));
+      if (writes.inFlight() || anchor === null || moves === null || stale !== null) return;
+      const offer = moves[direction];
+      if (offer.kind === 'immovable') {
+        feedback.clear();
+        setSaid({ text: `Cannot move ${direction}: ${whyImmovable(direction, offer, check.line)}.`, alert: false, immovable: direction });
+        return;
+      }
+      void writes.write(`move-${direction}`, () => moveLine(anchor, direction));
     },
     moveToSection: () => {
       if (anchor === null || pickedHeading === null || sectionState === null || sectionState.offer === null || sectionState.offer.kind === 'immovable') return;
       const heading = pickedHeading;
-      void writes.write('move', () => moveLineToSection(anchor, heading, () => setPickedHeading(null)));
+      void writes.write('move-section', () => moveLineToSection(anchor, heading, () => setPickedHeading(null)));
     },
     // Inside the click or key handler, which the clipboard needs (S14); it opens nothing and records no use.
     copyLink: () => {
@@ -159,10 +178,10 @@ export function RowEditor({
       }
     },
     openText: () => {
-      if (writes.inFlight() || anchor === null || openInText === undefined) return;
+      if (writes.inFlight() || textLine === undefined || openInText === undefined) return;
       feedback.clear();
       setSaid(null);
-      openInText(textLine ?? anchor.line).catch((error: unknown) => setSaid({ text: `The Text view did not open. Chrome said: ${chromeMessage(error)}`, alert: true }));
+      openInText(textLine).catch((error: unknown) => setSaid({ text: `The Text view did not open. Chrome said: ${chromeMessage(error)}`, alert: true }));
     },
     cancel: () => {
       if (!writes.inFlight()) onBack();
@@ -170,7 +189,10 @@ export function RowEditor({
     editAgain: () => {
       if (writes.inFlight() || stale === null) return;
       feedback.clear();
-      setAnchor(stale.became.kind === 'changed' ? stale.became.now : null);
+      const became = anchor === null ? stale.became : whatBecameOf(stored, anchor);
+      const next = became.kind === 'changed' ? became.now : null;
+      setAnchor(next);
+      onAnchorChange?.(next);
       setPickedHeading(null);
       writes.clearStale();
       // Its button goes with the message: the focus goes to where the editor starts.
@@ -211,7 +233,8 @@ export function RowEditor({
   const sectionMoveOff =
     busy !== null || stale !== null || sectionState === null || sectionState.offer === null || sectionState.offer.kind === 'immovable';
   const copiedField = copiedFieldOf(feedback.copiedId);
-  const shownSaid = said ?? (feedback.error !== null && feedback.error.id !== 'tab-url' ? { text: feedback.error.text, alert: true } : null);
+  const activeSaid = said !== null && said.immovable !== undefined && moves?.[said.immovable]?.kind !== 'immovable' ? null : said;
+  const shownSaid = activeSaid ?? (feedback.error !== null && feedback.error.id !== 'tab-url' ? { text: feedback.error.text, alert: true } : null);
   const copyLinkLabel = copyLink === undefined ? null : copyLink.argument !== null ? 'Copy filled link' : 'Copy link';
 
   return (
@@ -256,15 +279,18 @@ export function RowEditor({
       <p id={problemId} className="form-problem" aria-live="polite">
         {check.problem === null ? '' : fieldProblemText(check.problem, check.line, fields.url)}
       </p>
-      <EditorMessages check={check} takenId={takenId} stale={stale} said={shownSaid} loaded={loaded} busy={busy !== null} actions={actions} />
+      <EditorMessages check={check} takenId={takenId} stale={stale} preStaleNotice={preStaleNotice} said={shownSaid} loaded={loaded} busy={busy !== null} actions={actions} />
       <EditorButtons
         anchor={anchor}
         copyLinkLabel={copyLinkLabel}
         copyLinkCopied={feedback.copiedId === 'copy-link'}
         offersOpen={openInText !== undefined}
+        openOff={busy !== null || textLine === undefined}
         moves={moves}
+        line={check.line}
+        baseId={baseId}
         saveOff={busy !== null || stale !== null || check.problem !== null || check.takenBy !== null}
-        busy={busy !== null}
+        busy={busy}
         stale={stale !== null}
         actions={actions}
       />
@@ -274,6 +300,7 @@ export function RowEditor({
           chosen={sectionState.chosenIndex}
           moveOff={sectionMoveOff}
           busy={busy !== null}
+          moving={busy === 'move-section'}
           onChoose={(index) => {
             feedback.clear();
             setSaid(null);
@@ -311,11 +338,11 @@ function useWrites(
   onBusy: ((busy: boolean) => void) | undefined,
   clearCopy: () => void,
 ) {
-  const [busy, setBusy] = useState<Change | null>(null);
+  const [busy, setBusy] = useState<Pending | null>(null);
   const inFlight = useRef(false);
   const [stale, setStale] = useState<Stale | null>(null);
-  const [said, setSaid] = useState<Said | null>(null);
-  const write = async (by: Change, request: () => Promise<Written>) => {
+  const [said, setSaid] = useState<(Said & { immovable?: MoveDirection }) | null>(null);
+  const write = async (by: Pending, request: () => Promise<Written>) => {
     if (inFlight.current || stale !== null) return;
     inFlight.current = true;
     setBusy(by);
@@ -333,7 +360,7 @@ function useWrites(
     if ('outcome' in written && written.outcome.kind !== 'moved') return;
     inFlight.current = false;
     setBusy(null);
-    if ('became' in written) setStale({ by, became: written.became });
+    if ('became' in written) setStale({ by: changeOf(by), became: written.became });
     else if ('refusal' in written) setSaid({ text: written.refusal, alert: true });
   };
   const clearStale = () => {
@@ -341,6 +368,10 @@ function useWrites(
     setSaid(null);
   };
   return { busy, stale, said, setSaid, write, clearStale, inFlight: () => inFlight.current };
+}
+
+function changeOf(pending: Pending): Change {
+  return pending === 'save' || pending === 'delete' ? pending : 'move';
 }
 
 /** What a write came to: stored, with its outcome; unchanged (nothing written); refused as stale, with what became of the line; or refused for this reason. */

@@ -15,7 +15,7 @@ import type { LoadedExtension } from './extension-launch.ts';
 export function textView(page: Page) {
   return {
     area: page.getByRole('textbox', { name: 'Document' }),
-    save: page.getByRole('button', { name: 'Save', exact: true }),
+    save: page.getByRole('button', { name: /^(Save|Saving…)$/ }),
     /** What the last Save came to: *Saved*, *Not saved*, and why. */
     status: page.locator('.text-view-status'),
     caretReadout: page.locator('.text-view-caret'),

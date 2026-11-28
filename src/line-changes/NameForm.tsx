@@ -386,7 +386,7 @@ export function NameForm({
           onFocus={() => setFocusedOn('save')}
           onBlur={() => setFocusedOn((current) => (current === 'save' ? null : current))}
         >
-          Save
+          {saving ? 'Saving…' : 'Save'}
         </button>
         <button type="button" className="form-button" aria-disabled={saving} onClick={cancel} onFocus={() => setFocusedOn('cancel')} onBlur={() => setFocusedOn((current) => (current === 'cancel' ? null : current))}>
           Cancel

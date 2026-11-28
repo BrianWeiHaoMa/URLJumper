@@ -52,7 +52,7 @@ export function TextEditorStatus({
           onFocus={() => onFocus('save')}
           onBlur={() => onFocus(null)}
         >
-          Save
+          {saving ? 'Saving…' : 'Save'}
         </button>
         {openerTab && <CopyTabUrl url={openerTab.url} onFocusChange={(on) => onFocus(on ? 'copy' : null)} />}
         <span className="text-view-caret">

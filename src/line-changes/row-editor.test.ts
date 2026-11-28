@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { MappingFields } from '../document/validation';
 import { movesAdmitted } from '../document/moving';
-import { destination, lineFields, moveFooter, notMovedText, saveCheck, textViewLine, whatBecameOf } from './row-editor';
+import { destination, editorFooter, lineFields, moveFooter, notMovedText, saveCheck, textViewLine, whatBecameOf, whyImmovable } from './row-editor';
 
 const fields = (name: string, url: string, note = ''): MappingFields => ({ name, url, note });
 const DOC = '\\ Work\nmail   https://m.example/   \\ inbox\nyt     https://y.example/?q=%s\nStocks https://s.example/\n';
@@ -47,10 +47,11 @@ describe('what became of a line a change found stale, by the stored document the
   });
 });
 
-test('Open in text names the line where it stands in the document as last read, else the number it loaded with', () => {
+test('Open in text names the line where it stands in the document as last read, or undefined when changed or removed', () => {
   expect(textViewLine(DOC, MAIL)).toBe(2);
   expect(textViewLine(`\\ a\n\\ b\n${DOC}`, MAIL)).toBe(4);
-  expect(textViewLine(DOC.replace('inbox', 'later'), MAIL)).toBe(2);
+  expect(textViewLine(DOC.replace('inbox', 'later'), MAIL)).toBeUndefined();
+  expect(textViewLine(DOC.replace(`${MAIL.text}\n`, ''), MAIL)).toBeUndefined();
 });
 
 describe("Copy link's destination is where opening the row goes, from the line as anchored (G31, F9)", () => {
@@ -89,5 +90,40 @@ describe('what Enter does on a move, and what a refused one says (G12, G13, L2)'
     // Another page moved B to the top since.
     expect(notMovedText('B u:2\n\\ top\nA u:1\n\\ later\nC u:3\n', B, 'up')).toBe('Not moved: line 1 is the first mapping now, and nothing was stored.');
     expect(notMovedText('a u:1\na v:2\nb u:3', { line: 1, text: 'a u:1' }, 'down')).toBe('Not moved: line 2, which has this name, is in the way now, and nothing was stored.');
+  });
+
+  test('whyImmovable names boundary and duplicate-name barriers directly', () => {
+    expect(whyImmovable('up', { kind: 'immovable', passing: null }, 2)).toBe('line 2 is the first mapping');
+    expect(whyImmovable('down', { kind: 'immovable', passing: null }, 5)).toBe('line 5 is the last mapping');
+    expect(whyImmovable('down', { kind: 'immovable', passing: 2 }, 1)).toBe('line 2, which has this name, is in the way');
+  });
+});
+
+describe('editorFooter for Open in text and pending writes (G13, L2)', () => {
+  const base = {
+    busy: null,
+    stale: null,
+    anchor: MAIL,
+    check: saveCheck(DOC, MAIL, lineFields(MAIL.text)),
+    textLine: 2 as number | undefined,
+    fields: lineFields(MAIL.text),
+    moves: null,
+    sectionState: null,
+    cancelSays: 'Enter closes the editor, storing nothing',
+    filledLink: false,
+  };
+
+  test('Open in text footer names the shifted line, refuses when changed, and asks for Edit again after stale refusal', () => {
+    expect(editorFooter('open', { ...base, textLine: 4 })).toBe('Enter opens the Text view in a tab at line 4');
+    expect(editorFooter('open', { ...base, textLine: undefined })).toBe('Enter does nothing · the line has changed');
+    expect(editorFooter('open', { ...base, textLine: undefined, stale: { became: { kind: 'gone' } } })).toBe('Enter does nothing · Edit again first');
+  });
+
+  test('pending writes report Saving, Deleting, or Moving for arrow and section moves', () => {
+    expect(editorFooter('save', { ...base, busy: 'save' })).toBe('Saving · Enter does nothing until it is stored');
+    expect(editorFooter('delete', { ...base, busy: 'delete' })).toBe('Deleting · Enter does nothing until it is stored');
+    expect(editorFooter('move-up', { ...base, busy: 'move-up' })).toBe('Moving · Enter does nothing until it is stored');
+    expect(editorFooter('move-down', { ...base, busy: 'move-down' })).toBe('Moving · Enter does nothing until it is stored');
+    expect(editorFooter('move-section', { ...base, busy: 'move-section' })).toBe('Moving · Enter does nothing until it is stored');
   });
 });

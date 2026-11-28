@@ -129,7 +129,8 @@ test('a reset made while a jump awaits the worker runs after it, and no learned 
   await reset(popup).click();
   await popup.getByRole('button', { name: 'Confirm reset', exact: true }).click();
   await expect(footer(popup)).toHaveText('Resetting · Enter does nothing until it is done');
-  await expect(reset(popup)).toHaveAttribute('aria-disabled', 'true');
+  const resetting = popup.getByRole('button', { name: 'Resetting…', exact: true });
+  await expect(resetting).toHaveAttribute('aria-disabled', 'true');
   await checkFitAndAccessibility(popup);
   expect(await jumped).toEqual({ kind: 'opened' });
   await expect(popup.getByRole('status')).toHaveText('Learned order removed.');

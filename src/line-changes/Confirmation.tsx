@@ -59,14 +59,14 @@ export function Confirmation({ confirmed, own, undoing, onUndo, onUndoFocus, onT
         <button
           type="button"
           className="undo"
-          aria-label={undoLabel(outcome)}
+          aria-label={undoing ? undefined : undoLabel(outcome)}
           aria-disabled={undoing}
           onClick={onUndo}
           onFocus={() => onUndoFocus(true)}
           onBlur={() => onUndoFocus(false)}
           onKeyDown={onKeyDown}
         >
-          Undo
+          {undoing ? 'Undoing…' : 'Undo'}
         </button>
       )}
     </div>

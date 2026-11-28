@@ -56,9 +56,9 @@ export function whatBecameOf(document: string, loaded: Anchor): Became {
   return now === undefined ? { kind: 'gone' } : { kind: 'changed', now };
 }
 
-/** The line *Open in text* names: where the anchored line stands in `document` as last read, found again by its text, else the number it was loaded with. */
-export function textViewLine(document: string, anchor: Anchor): number {
-  return findAnchor(readDocument(document).lines, anchor.line, anchor.text) ?? anchor.line;
+/** The line *Open in text* names: where the anchored line stands in `document` as last read, found again by its exact text, or undefined when the line is no longer there. */
+export function textViewLine(document: string, anchor: Anchor): number | undefined {
+  return findAnchor(readDocument(document).lines, anchor.line, anchor.text);
 }
 
 /**
@@ -105,19 +105,19 @@ export function sectionMoveFooter(offer: MoveOffer | null, line: number, heading
 /** What a move the worker refused as immovable says (G13, G21), by `document`, the stored document it refused on: nothing was stored, and why. */
 export function notMovedText(document: string, anchor: Anchor, direction: MoveDirection): string {
   const refused = moveMapping(document, anchor, direction);
-  const line = textViewLine(document, anchor);
+  const line = textViewLine(document, anchor) ?? anchor.line;
   return refused.kind === 'immovable' ? `Not moved: ${whyImmovable(direction, refused, line)} now, and nothing was stored.` : 'Not moved: nothing was stored.';
 }
 
 /** What a section move the worker refused as immovable says (G13, G21), by `document`, the stored document it refused on. */
 export function notMovedToSectionText(document: string, anchor: Anchor, heading: HeadingIdentity): string {
   const refused = moveMappingToSection(document, anchor, heading);
-  const line = textViewLine(document, anchor);
+  const line = textViewLine(document, anchor) ?? anchor.line;
   return refused.kind === 'immovable' ? `Not moved: ${whySectionImmovable(refused, line)} now, and nothing was stored.` : 'Not moved: nothing was stored.';
 }
 
 /** Why the line, standing as line `line`, cannot move that way (G12): no mapping lies beyond it, or a line with its name is in the way. */
-function whyImmovable(direction: MoveDirection, { passing }: Immovable, line: number): string {
+export function whyImmovable(direction: MoveDirection, { passing }: Immovable, line: number): string {
   if (passing === null) return `line ${line} is the ${direction === 'up' ? 'first' : 'last'} mapping`;
   return `line ${passing}, which has this name, is in the way`;
 }
@@ -127,6 +127,9 @@ function whySectionImmovable({ passing }: Immovable, line: number): string {
   if (passing === null) return `line ${line} is already in this section`;
   return `line ${passing}, which has this name, is in the way`;
 }
+
+/** The specific action currently awaiting its worker reply, so its button and footer reflect its pending state. */
+export type Pending = 'save' | 'delete' | 'move-up' | 'move-down' | 'move-section';
 
 /** The editor's controls, by which the footer says what Enter does. */
 export type EditorControl =
@@ -145,11 +148,11 @@ export type EditorControl =
   | 'edit-instead';
 
 export interface EditorFooterState {
-  busy: 'save' | 'delete' | 'move' | null;
+  busy: Pending | null;
   stale: { became: Became } | null;
   anchor: Anchor | null;
   check: SaveCheck;
-  /** The line *Open in text* names; undefined with no anchor, where it is not offered. */
+  /** The line *Open in text* names; undefined when no anchor or the line is stale/gone. */
   textLine: number | undefined;
   fields: MappingFields;
   moves: Record<MoveDirection, MoveOffer> | null;
@@ -165,7 +168,7 @@ export function editorFooter(
 ): string {
   if (busy === 'save') return 'Saving · Enter does nothing until it is stored';
   if (busy === 'delete') return 'Deleting · Enter does nothing until it is stored';
-  if (busy === 'move') return 'Moving · Enter does nothing until it is stored';
+  if (busy !== null) return 'Moving · Enter does nothing until it is stored';
   switch (focused) {
     case null:
       return 'Enter does nothing';
@@ -180,6 +183,8 @@ export function editorFooter(
       return copySays(field, fields[field] === '');
     }
     case 'open':
+      if (stale !== null) return 'Enter does nothing · Edit again first';
+      if (textLine === undefined) return 'Enter does nothing · the line has changed';
       return `Enter opens the Text view in a tab at line ${textLine}`;
     case 'edit-instead':
       return `Enter edits line ${check.takenBy?.line ?? ''} instead`;

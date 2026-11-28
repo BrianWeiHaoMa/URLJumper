@@ -231,7 +231,7 @@ export function Preferences({ sayWhatEnterDoes }: SettingsViewProps) {
                 onFocus={() => setFocused('reset')}
                 onBlur={() => setFocused((current) => (current === 'reset' ? null : current))}
               >
-                Reset learned order
+                {reset === 'resetting' ? 'Resetting…' : 'Reset learned order'}
               </button>
               {reset === 'done' && (
                 <p className="settings-status" role="status">

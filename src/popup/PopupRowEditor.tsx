@@ -6,14 +6,17 @@
 // *Open in text* as a new tab on the options page's Text view at the line (Composition, "Settings views").
 import { useRef, useState } from 'react';
 import type { Anchor } from '../document/anchor';
-import { mappingOfLine } from '../document/grammar';
+import { fillArgument, isArgumentAlias } from '../document/argument';
+import { mappingOfLine, type Mapping } from '../document/grammar';
 import { useCopyFeedback } from '../line-changes/copy-feedback';
 import type { Outcome } from '../line-changes/outcomes';
+import { textViewLine } from '../line-changes/row-editor';
 import { RowEditor } from '../line-changes/RowEditor';
 import { COPY_TAB_URL_SAYS } from '../settings/copy-tab-url';
 import { CopyTabUrl } from '../settings/CopyTabUrl';
 import { openOptionsTab } from '../settings/open-options-tab';
 import { settingsFragment } from '../settings/settings-view';
+import { readMappings } from '../stored-document';
 import { useFitToViewport } from './fit-to-viewport';
 import { MappingRowText, type MappingRow } from './Row';
 import { footerWithNotice } from './upgrade-notice';
@@ -49,14 +52,29 @@ export function PopupRowEditor({ document, anchor, argument, tabUrl, windowId, t
   const [copyFocused, setCopyFocused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [backFocused, setBackFocused] = useState(false);
+  const [currentAnchor, setCurrentAnchor] = useState<Anchor | null>(anchor);
+  const [loadedAnchor, setLoadedAnchor] = useState(anchor);
+  if (loadedAnchor.line !== anchor.line || loadedAnchor.text !== anchor.text) {
+    setLoadedAnchor(anchor);
+    setCurrentAnchor(anchor);
+  }
   const openingInText = useRef(false);
-  const row = listedRow(anchor, argument);
+  const currentMapping = currentAnchor === null ? undefined : mappingOfLine(currentAnchor.text);
+  const activeArgument =
+    argument !== null && currentMapping !== undefined && isArgumentAlias(currentMapping.url) && fillArgument(currentMapping.url, argument) !== undefined
+      ? argument
+      : null;
+  const row = currentMapping === undefined ? undefined : listedRow(currentMapping, activeArgument);
   const backSays = returnsToNameForm ? 'Enter returns to the Name form, storing nothing' : 'Enter closes the editor, storing nothing';
   const openInText = async (line: number): Promise<void> => {
-    if (openingInText.current) return;
+    if (openingInText.current || currentAnchor === null) return;
     openingInText.current = true;
     try {
-      await openOptionsTab(settingsFragment('text', line), { windowId, activeTabId: tabId });
+      // Re-read storage before navigating so a concurrent edit or deletion before storage.onChanged never opens an unrelated line.
+      const latest = readMappings((await chrome.storage.local.get('mappings')).mappings);
+      const liveLine = textViewLine(latest, currentAnchor);
+      if (liveLine === undefined) return;
+      await openOptionsTab(settingsFragment('text', liveLine ?? line), { windowId, activeTabId: tabId });
       window.close();
     } finally {
       openingInText.current = false;
@@ -77,9 +95,13 @@ export function PopupRowEditor({ document, anchor, argument, tabUrl, windowId, t
           >
             Back
           </button>
-          <h1 className="form-title">Edit mapping</h1>
+          <h1 className="form-title">{currentAnchor === null ? 'New mapping' : 'Edit mapping'}</h1>
         </div>
-        <div className="editor-header-row">{row !== undefined && <MappingRowText row={row} />}</div>
+        {row !== undefined && (
+          <div className="editor-header-row">
+            <MappingRowText row={row} />
+          </div>
+        )}
       </header>
       <UpgradeNotice notice={notice} start={nameField} />
       <div className="view" ref={layout.view} role="region" aria-label="Row editor">
@@ -91,7 +113,7 @@ export function PopupRowEditor({ document, anchor, argument, tabUrl, windowId, t
           <RowEditor
             document={document}
             anchor={anchor}
-            copyLink={{ argument }}
+            copyLink={{ argument: activeArgument }}
             start={nameField}
             openInText={openInText}
             onStored={onStored}
@@ -101,6 +123,7 @@ export function PopupRowEditor({ document, anchor, argument, tabUrl, windowId, t
             cancelSays={backSays}
             copyFeedback={copyFeedback}
             onBusy={setBusy}
+            onAnchorChange={setCurrentAnchor}
             sayWhatEnterDoes={setEnterSays}
           />
         </div>
@@ -111,8 +134,6 @@ export function PopupRowEditor({ document, anchor, argument, tabUrl, windowId, t
 }
 
 /** The row as the list showed it: the argument row with its argument, else the line's mapping. */
-function listedRow(anchor: Anchor, argument: string | null): MappingRow | undefined {
-  const mapping = mappingOfLine(anchor.text);
-  if (mapping === undefined) return undefined;
+function listedRow(mapping: Mapping, argument: string | null): MappingRow {
   return argument === null ? { group: 'all', mapping } : { group: 'argument', mapping, argument };
 }

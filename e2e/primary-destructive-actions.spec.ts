@@ -285,10 +285,11 @@ test('Reset learned order arms inline Cancel/Confirm without shifting Shortcuts,
   await popup.waitForTimeout(200);
   await reset.click();
   await confirm.click();
-  await expect(reset).toHaveAttribute('aria-disabled', 'true');
+  const resetting = popup.getByRole('button', { name: 'Resetting…', exact: true });
+  await expect(resetting).toHaveAttribute('aria-disabled', 'true');
   expect((await shortcutsHeading.boundingBox())!.y).toBe(yIdle);
   await popup.getByRole('listbox', { name: 'Theme' }).getByRole('option', { name: 'Dark' }).click();
-  await expect(reset).toHaveAttribute('aria-disabled', 'true');
+  await expect(resetting).toHaveAttribute('aria-disabled', 'true');
   expect(await jumped).toEqual({ kind: 'opened' });
 
   // Done: inline status inside .settings-action keeps Shortcuts Y identical and disables Reset.
