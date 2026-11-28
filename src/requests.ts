@@ -4,6 +4,7 @@ import { isEmptyDocument } from './document/example';
 import type { DocumentError } from './document/grammar';
 import type { EndingGiven } from './document/line-edits';
 import type { MoveDirection } from './document/moving';
+import { KEPT_USES } from './document/score';
 import type { HeadingIdentity } from './document/sections';
 import type { FieldProblem } from './document/validation';
 import { isDraft, isDraftName, type Draft, type DraftName } from './draft';
@@ -55,9 +56,12 @@ export type RemoveRequest = { kind: 'remove'; line: number; text: string };
 
 /**
  * Moves one mapping line (G12, G13), named and found again as a *rewrite*'s is: cut and pasted directly before
- * the previous mapping line (`up`) or directly after the next (`down`), every other line keeping its order.
+ * the previous mapping line (`up`), directly after the next (`down`), or after the last non-whitespace line of
+ * the section whose heading the surface loaded as `section`, every other line keeping its order.
  */
-export type MoveRequest = { kind: 'move'; line: number; text: string; direction: MoveDirection };
+export type MoveRequest =
+  | { kind: 'move'; line: number; text: string; direction: MoveDirection }
+  | { kind: 'move'; line: number; text: string; section: HeadingIdentity };
 
 /**
  * Reverses a change (G15) by its act, each naming a line by the number and exact text the change's reply
@@ -66,16 +70,18 @@ export type MoveRequest = { kind: 'move'; line: number; text: string; direction:
  * carried (absent, the line before loses its whole ending). `reinsert` puts back the exact text of a line a
  * change took away as line `line`, its former number, or after the last line when the document now has fewer
  * than `line` − 1 lines. `restore` puts `former`, the exact text the line had before a rewrite (or a
- * restore), back in its place. `move-back` moves the line a move (or a move back) left back so that it is
- * line `to`, the number it had, or the last line when the document now has fewer lines. A `reinsert` or
- * `restore` is refused while another mapping line has the name it writes, and is `stale` when its text would
- * not read there as one mapping line; a `move-back` is refused when it would pass a line with its name.
+ * restore), back in its place. `retiredUsage`, carried by `reinsert` and `restore`, is the use history that
+ * the undone change dropped for the restored key (empty when it had none), restored in place of a creation
+ * use (G27, P3). `move-back` moves the line a move (or a move back) left back so that it is line `to`, the
+ * number it had, or the last line when the document now has fewer lines. A `reinsert` or `restore` is refused
+ * while another mapping line has the name it writes, and is `stale` when its text would not read there as one
+ * mapping line; a `move-back` is refused when it would pass a line with its name.
  */
 export type UndoRequest =
   | ({ kind: 'undo'; line: number; text: string } & (
       | { act: 'remove'; endingGiven?: EndingGiven }
-      | { act: 'reinsert' }
-      | { act: 'restore'; former: string }
+      | { act: 'reinsert'; retiredUsage?: readonly number[] }
+      | { act: 'restore'; former: string; retiredUsage?: readonly number[] }
       | { act: 'move-back'; to: number }
     ))
   | { kind: 'undo'; act: 'unload-example'; former: string };
@@ -151,8 +157,8 @@ export type InsertReply =
 type Stale = { kind: 'stale'; document: string };
 
 export type RewriteReply =
-  /** Stored: the number the line had where it was found, and the exact text written. */
-  | { kind: 'applied'; line: number; text: string }
+  /** Stored: the number the line had where it was found, the exact text written, and, when the key changed, the history dropped for the former key. */
+  | { kind: 'applied'; line: number; text: string; retiredUsage?: readonly number[] }
   /** The anchored line still stands and the validated fields match its existing values; nothing was stored. */
   | { kind: 'unchanged'; line: number; text: string }
   | Stale
@@ -163,8 +169,8 @@ export type RewriteReply =
   | StorageFailed;
 
 export type RemoveReply =
-  /** Stored: the number the line had where it was found, and its exact text, taken away. */
-  | { kind: 'applied'; line: number; text: string }
+  /** Stored: the number the line had where it was found, its exact text, taken away, and the history dropped for its key. */
+  | { kind: 'applied'; line: number; text: string; retiredUsage?: readonly number[] }
   | Stale
   | StorageFailed;
 
@@ -176,8 +182,8 @@ export type MoveReply =
   | { kind: 'applied'; line: number; text: string; from: number }
   | Stale
   /**
-   * The document admits no such move: no mapping line before the line (up) or after it (down), or a line with
-   * its name in the way. Nothing was stored. `document` is the stored text, empty when absent.
+   * The document admits no such move: no mapping line before the line (up) or after it (down), already in the
+   * chosen section, or a line with its name in the way. Nothing was stored. `document` is the stored text, empty when absent.
    */
   | { kind: 'immovable'; document: string }
   | StorageFailed;
@@ -186,9 +192,10 @@ export type UndoReply =
   /**
    * Stored: the number and exact text of the line taken away, put back, restored, or moved back; `endingGiven`,
    * present when a `reinsert` put the line after the last line, goes back with its Undo; `from`, present for a
-   * `move-back` alone, is the number the line had where it was found, which its own Undo moves it back to.
+   * `move-back` alone, is the number the line had where it was found, which its own Undo moves it back to;
+   * `retiredUsage`, present when a `remove` or key-changing `restore` dropped a key's history, goes back with its Undo.
    */
-  | { kind: 'applied'; line: number; text: string; endingGiven?: EndingGiven; from?: number }
+  | { kind: 'applied'; line: number; text: string; endingGiven?: EndingGiven; from?: number; retiredUsage?: readonly number[] }
   /** Stored: the example document was replaced with its prior empty or whitespace-only text. */
   | { kind: 'unloaded-example' }
   | Stale
@@ -277,14 +284,18 @@ export function isRequest(value: unknown): value is Request {
     case 'remove':
       return isLineNumber(value.line) && typeof value.text === 'string';
     case 'move':
-      return isLineNumber(value.line) && typeof value.text === 'string' && (value.direction === 'up' || value.direction === 'down');
+      if (!isLineNumber(value.line) || typeof value.text !== 'string') return false;
+      return (
+        (value.section === undefined && (value.direction === 'up' || value.direction === 'down')) ||
+        (value.direction === undefined && isHeading(value.section))
+      );
     case 'undo':
       if (value.act === 'unload-example') return typeof value.former === 'string' && isEmptyDocument(value.former);
       if (!isLineNumber(value.line) || typeof value.text !== 'string') return false;
-      if (value.act === 'remove') return value.endingGiven === undefined || isEndingGiven(value.endingGiven);
-      if (value.act === 'restore') return typeof value.former === 'string';
-      if (value.act === 'move-back') return isLineNumber(value.to);
-      return value.act === 'reinsert';
+      if (value.act === 'remove') return (value.endingGiven === undefined || isEndingGiven(value.endingGiven)) && value.retiredUsage === undefined;
+      if (value.act === 'restore') return typeof value.former === 'string' && hasRetiredUsage(value);
+      if (value.act === 'move-back') return isLineNumber(value.to) && value.retiredUsage === undefined;
+      return value.act === 'reinsert' && hasRetiredUsage(value);
     case 'replace':
       return typeof value.text === 'string' && typeof value.base === 'string';
     case 'load-example':
@@ -306,8 +317,16 @@ export function isRequest(value: unknown): value is Request {
 }
 
 function isHeading(value: unknown): value is HeadingIdentity {
-  if (!isRecord(value) || !Array.isArray(value.texts)) return false;
+  if (!isRecord(value) || !Array.isArray(value.texts) || value.texts.length === 0) return false;
   return value.texts.every((text) => typeof text === 'string') && Number.isInteger(value.before) && (value.before as number) >= 0;
+}
+
+function isUseTimes(value: unknown): value is readonly number[] {
+  return Array.isArray(value) && value.length <= KEPT_USES && value.every((time) => typeof time === 'number' && Number.isFinite(time));
+}
+
+function hasRetiredUsage(value: Record<string, unknown>): boolean {
+  return value.retiredUsage === undefined || isUseTimes(value.retiredUsage);
 }
 
 function isEndingGiven(value: unknown): value is EndingGiven {
@@ -337,19 +356,23 @@ function isReplyTo(request: Request, value: unknown): boolean {
       if (value.kind === 'applied') return isChangedLine(value) && typeof value.headingMissing === 'boolean' && hasEndingGiven(value);
       return isValuesRefusal(value);
     case 'rewrite':
-      if (value.kind === 'applied' || value.kind === 'unchanged') return isChangedLine(value);
+      if (value.kind === 'applied') return isChangedLine(value) && hasRetiredUsage(value);
+      if (value.kind === 'unchanged') return isChangedLine(value) && value.retiredUsage === undefined;
       return isValuesRefusal(value) || isStale(value);
     case 'remove':
-      return value.kind === 'applied' ? isChangedLine(value) : isStale(value);
+      return value.kind === 'applied' ? isChangedLine(value) && hasRetiredUsage(value) : isStale(value);
     case 'move':
       if (value.kind === 'applied') return isChangedLine(value) && isLineNumber(value.from);
       if (value.kind === 'immovable') return typeof value.document === 'string';
       return isStale(value);
     case 'undo':
       if (request.act === 'unload-example') return value.kind === 'unloaded-example' || isStale(value);
-      // Only a move back says where it found its line, and it never gives an ending.
-      if (value.kind === 'applied' && request.act === 'move-back') return isChangedLine(value) && isLineNumber(value.from) && value.endingGiven === undefined;
-      if (value.kind === 'applied') return isChangedLine(value) && hasEndingGiven(value) && value.from === undefined;
+      // Only a move back says where it found its line, and it never gives an ending or retires usage.
+      if (value.kind === 'applied' && request.act === 'move-back')
+        return isChangedLine(value) && isLineNumber(value.from) && value.endingGiven === undefined && value.retiredUsage === undefined;
+      if (value.kind === 'applied' && request.act === 'reinsert')
+        return isChangedLine(value) && hasEndingGiven(value) && value.from === undefined && value.retiredUsage === undefined;
+      if (value.kind === 'applied') return isChangedLine(value) && hasEndingGiven(value) && value.from === undefined && hasRetiredUsage(value);
       if (value.kind === 'name-taken') return isLineNumber(value.line);
       return isStale(value);
     case 'replace':

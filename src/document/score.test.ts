@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { recordUse, usageAfterWrite, useScoreLog2 } from './score';
+import { droppedUseTimes, keptUseTimes, recordUse, usageAfterWrite, useScoreLog2 } from './score';
 
 const NOW = Date.UTC(2026, 9, 18, 12);
 const DAY = 24 * 60 * 60 * 1000;
@@ -67,5 +67,22 @@ describe('usage after a write of the document', () => {
     expect(usageAfterWrite({ [held]: [1], [created]: [100] }, after, before, 200)).toEqual({ [held]: [1] });
     expect(usageAfterWrite({ [held]: [1] }, before, 'Held  https://h.example/\n', 200)).toEqual({ [held]: [1] });
     expect(usageAfterWrite({ [held]: [1] }, before, 'kept  https://h.example/\n', 200)).toEqual({ 'kept\nhttps://h.example/': [200] });
+  });
+
+  test('Undo restoration brings back prior use times or prior absence, even after a reset cleared usage (G27, P3)', () => {
+    const ten = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    // Reinsert restores exact 10 uses instead of [now].
+    expect(usageAfterWrite({ [held]: [99] }, before, after, 500, { key: created, times: ten })).toEqual({ [held]: [99], [created]: ten });
+    // Reinsert of a previously unused mapping restores absence instead of inventing [now].
+    expect(usageAfterWrite({ [held]: [99] }, before, after, 500, { key: created, times: [] })).toEqual({ [held]: [99] });
+    // Intervening Reset learned order cleared usage (undefined): Undo still restores the dropped key's history while other keys stay empty.
+    expect(usageAfterWrite(undefined, before, after, 500, { key: created, times: ten })).toEqual({ [created]: ten });
+    expect(usageAfterWrite(undefined, before, after, 500, { key: created, times: [] })).toEqual({});
+    // keptUseTimes filters non-finite values and caps to the newest ten.
+    expect(keptUseTimes({ k: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, Number.NaN] }, 'k')).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(keptUseTimes(undefined, 'k')).toEqual([]);
+    // droppedUseTimes returns undefined when another line kept the key alive in `after` (e.g. legacy duplicate promoted).
+    expect(droppedUseTimes({ 'a\nhttps://a.example/': [1, 2] }, 'b  https://a.example/\na  https://a.example/\n', 'a\nhttps://a.example/')).toBeUndefined();
+    expect(droppedUseTimes({ 'a\nhttps://a.example/': [1, 2] }, 'b  https://a.example/\n', 'a\nhttps://a.example/')).toEqual([1, 2]);
   });
 });

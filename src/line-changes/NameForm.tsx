@@ -15,7 +15,7 @@ import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type RefOb
 import { readDocument, type Mapping } from '../document/grammar';
 import { insertionPoint, insertMapping, type InsertResult } from '../document/insertion';
 import { mappingOfPage } from '../document/page-mapping';
-import { findSection, headingName, namedSections, type HeadingIdentity, type Section } from '../document/sections';
+import { findSection, namedSections, type HeadingIdentity } from '../document/sections';
 import { checkMapping, fieldProblems, type FieldProblem } from '../document/validation';
 import { useEscape } from '../escape';
 import { send, type InsertReply } from '../requests';
@@ -23,7 +23,7 @@ import { useTextLine } from './field-line';
 import { editInsteadText, fieldProblemText, refusedValuesText, takenNameText } from './field-problems';
 import { copyField, copySays, MappingFieldsGroup, type FieldName, type Said } from './MappingField';
 import { insertedOutcome, type Outcome } from './outcomes';
-import { SectionChoice, type SectionOption } from './SectionChoice';
+import { SectionChoice, sectionOptionLabels, type SectionOption } from './SectionChoice';
 import { ThisPage } from './ThisPage';
 import './line-form.css';
 import './name-form.css';
@@ -408,14 +408,6 @@ function problemPartsFor(
   const taken = takenBy !== null ? takenNameText(takenBy) : takenLine !== null ? `Line ${takenLine} already has this name.` : '';
   if (taken !== '') parts.push({ id: `${baseId}-taken`, field: 'name', text: taken });
   return parts;
-}
-
-/** Section labels: comment text, with `(line N)` appended only when another heading shares the same text (P2). */
-function sectionOptionLabels(lines: ReturnType<typeof readDocument>['lines'], sections: readonly Section[]): string[] {
-  const names = sections.map((section) => headingName(lines, section.heading));
-  const counts = new Map<string, number>();
-  for (const text of names) counts.set(text, (counts.get(text) ?? 0) + 1);
-  return sections.map((section, index) => ((counts.get(names[index]!) ?? 0) > 1 ? `${names[index]} (line ${section.heading.first})` : names[index]!));
 }
 
 /** Keeps an overflowing one-line preview keyboard-focusable so Chrome 127+ users can scroll it by keyboard (G7, G32). */

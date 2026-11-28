@@ -401,3 +401,48 @@ test("a draft set or discard resolves to the worker's reply for it, and to no ot
     expect(await send(request)).toEqual({ kind: 'storage-failed', message: 'Could not establish connection. Receiving end does not exist.' });
   }
 });
+
+test('section moves and retired-usage Undo payloads are validated strictly on both requests and replies', async () => {
+  const sectionMove: MoveRequest = { kind: 'move', line: 3, text: 'stocks  https://s.example/', section: { texts: ['\\ Work'], before: 0 } };
+  const tenTimes = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  expect(isRequest(sectionMove)).toBe(true);
+  expect(isRequest({ ...REINSERT, retiredUsage: [] })).toBe(true);
+  expect(isRequest({ ...REINSERT, retiredUsage: tenTimes })).toBe(true);
+  expect(isRequest({ ...RESTORE, retiredUsage: tenTimes })).toBe(true);
+  for (const invalid of [
+    { ...sectionMove, direction: 'up' },
+    { ...sectionMove, section: { texts: [], before: 0 } },
+    { ...sectionMove, section: { texts: ['\\ Work'], before: -1 } },
+    { ...sectionMove, section: null },
+    { ...UNDO, retiredUsage: [1] },
+    { ...MOVE_BACK, retiredUsage: [1] },
+    { ...REINSERT, retiredUsage: [...tenTimes, 11] },
+    { ...REINSERT, retiredUsage: [Number.NaN] },
+    { ...REINSERT, retiredUsage: [Number.POSITIVE_INFINITY] },
+    { ...REINSERT, retiredUsage: ['1'] },
+    { ...RESTORE, retiredUsage: 'bad' },
+  ]) {
+    expect(isRequest(invalid), JSON.stringify(invalid)).toBe(false);
+  }
+  for (const [req, validReply] of [
+    [sectionMove, { kind: 'applied', line: 5, text: sectionMove.text, from: 3 }],
+    [REMOVE, { kind: 'applied', line: 3, text: REMOVE.text, retiredUsage: [] }],
+    [REMOVE, { kind: 'applied', line: 3, text: REMOVE.text, retiredUsage: tenTimes }],
+    [REWRITE, { kind: 'applied', line: 3, text: 'shares  https://s.example/', retiredUsage: tenTimes }],
+    [UNDO, { kind: 'applied', line: 3, text: UNDO.text, retiredUsage: [42] }],
+    [RESTORE, { kind: 'applied', line: 3, text: RESTORE.former, retiredUsage: [] }],
+  ] as const) {
+    chromeWhoseSendMessage(async () => validReply);
+    expect(await send(req)).toEqual(validReply);
+  }
+  for (const [req, badReply] of [
+    [REMOVE, { kind: 'applied', line: 3, text: REMOVE.text, retiredUsage: [...tenTimes, 11] }],
+    [REWRITE, { kind: 'applied', line: 3, text: 'shares  https://s.example/', retiredUsage: [Number.NaN] }],
+    [REWRITE, { kind: 'unchanged', line: 3, text: 'stocks  https://s.example/', retiredUsage: [] }],
+    [REINSERT, { kind: 'applied', line: 3, text: UNDO.text, retiredUsage: [] }],
+    [MOVE_BACK, { kind: 'applied', line: 3, text: MOVE_BACK.text, from: 2, retiredUsage: [] }],
+  ] as const) {
+    chromeWhoseSendMessage(async () => badReply);
+    expect(await send(req), JSON.stringify(badReply)).toEqual(NO_REPLY);
+  }
+});

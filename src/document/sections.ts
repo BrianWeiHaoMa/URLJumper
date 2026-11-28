@@ -74,3 +74,18 @@ export function findSection(lines: readonly ReadLine[], identity: HeadingIdentit
   const textsKey = JSON.stringify(identity.texts);
   return namedSections(lines).find((section) => JSON.stringify(section.identity.texts) === textsKey && section.identity.before === identity.before);
 }
+
+/** The last line from `first` to `last` that holds more than whitespace; 0 when none does. */
+export function lastLineHolding(lines: readonly ReadLine[], first: number, last: number): number {
+  return lines.slice(first - 1, last).findLast((line) => /\S/.test(line.text))?.number ?? 0;
+}
+
+/** Whether `line` lies inside `section` (its heading or any line up to `section.last`). */
+export function isInSection(section: Section, line: number): boolean {
+  return line >= section.heading.first && line <= section.last;
+}
+
+/** The index of the section in `sections` that contains `line`, or -1 when `line` is before the first heading. */
+export function sectionContaining(sections: readonly Section[], line: number): number {
+  return sections.findIndex((section) => isInSection(section, line));
+}

@@ -1,0 +1,188 @@
+// Subcomponents of `RowEditor.tsx`: status/stale/taken messages, primary and secondary action buttons,
+// and the List-view section-move picker reusing `SectionChoice` (G12, G13, G15, G32, P2).
+import type { Anchor } from '../document/anchor';
+import { mappingOfLine } from '../document/grammar';
+import type { MoveDirection, MoveOffer } from '../document/moving';
+import { editInsteadText, takenNameText } from './field-problems';
+import type { FieldName, Said } from './MappingField';
+import type { Became, SaveCheck } from './row-editor';
+import { SectionChoice, type SectionOption } from './SectionChoice';
+
+/** The changes the editor sends. */
+export type Change = 'save' | 'delete' | 'move';
+
+/** What a change the worker found stale met: what became of the line, by the reply's stored document. */
+export interface Stale {
+  by: Change;
+  became: Became;
+}
+
+/** What the editor's controls do, each waiting while a change awaits its reply. */
+export interface EditorActions {
+  save(): void;
+  delete(): void;
+  move(direction: MoveDirection): void;
+  moveToSection(): void;
+  copyLink(): void;
+  copyField(field: FieldName): void;
+  openText(): void;
+  cancel(): void;
+  editAgain(): void;
+  editInstead(): void;
+}
+
+interface EditorMessagesProps {
+  check: SaveCheck;
+  takenId: string;
+  stale: Stale | null;
+  said: Said | null;
+  loaded: Anchor;
+  busy: boolean;
+  actions: EditorActions;
+}
+
+/** The taken name with its offer to edit that line instead (G8), what became of a stale line with *Edit again* (G13), and what the last action came to. */
+export function EditorMessages({ check, takenId, stale, said, loaded, busy, actions }: EditorMessagesProps) {
+  return (
+    <>
+      {check.takenBy !== null && (
+        <div className="row-editor-taken">
+          <p id={takenId} className="row-editor-taken-text" aria-live="polite">
+            {takenNameText(check.takenBy)}
+          </p>
+          <button type="button" className="form-button edit-instead" data-control="edit-instead" aria-disabled={busy} onClick={actions.editInstead}>
+            {editInsteadText(check.takenBy)}
+          </button>
+        </div>
+      )}
+      {stale !== null && (
+        <div className="row-editor-stale">
+          <p className="row-editor-stale-text" role="alert">
+            {staleText(stale, loaded)}
+          </p>
+          {stale.became.kind === 'changed' && <pre className="row-editor-line">{stale.became.now.text}</pre>}
+          <button type="button" className="form-button" data-control="edit-again" onClick={actions.editAgain}>
+            Edit again
+          </button>
+        </div>
+      )}
+      {said !== null && (
+        <p className={said.alert ? 'form-said row-editor-said refused' : 'form-said row-editor-said'} role={said.alert ? 'alert' : 'status'}>
+          {said.text}
+        </p>
+      )}
+    </>
+  );
+}
+
+interface EditorButtonsProps {
+  /** None for a line gone, saved as a new line, which offers nothing to delete, copy, move, or open. */
+  anchor: Anchor | null;
+  offersCopy: boolean;
+  offersOpen: boolean;
+  /** What each move would come to, where the host offers moves; null where it does not. */
+  moves: Record<MoveDirection, MoveOffer> | null;
+  saveOff: boolean;
+  busy: boolean;
+  stale: boolean;
+  actions: EditorActions;
+}
+
+/**
+ * Save, Cancel, optional Move up and Move down, Delete (separated and styled destructive), and
+ * optional Copy link and Open in text on a secondary row; none of them a key (P1).
+ */
+export function EditorButtons({ anchor, offersCopy, offersOpen, moves, saveOff, busy, stale, actions }: EditorButtonsProps) {
+  const moving = anchor !== null && moves !== null;
+  const secondary = anchor !== null && (offersCopy || offersOpen);
+  return (
+    <div className="form-actions row-editor-actions">
+      <div className="row-editor-main-actions">
+        <button type="submit" className="form-button save" data-control="save" aria-disabled={saveOff}>
+          Save
+        </button>
+        <button type="button" className="form-button" data-control="cancel" aria-disabled={busy} onClick={actions.cancel}>
+          Cancel
+        </button>
+        {moving &&
+          (['up', 'down'] as const).map((direction) => (
+            // Still reached by Tab where the document does not admit it, its footer saying why (G32, L2).
+            <button
+              key={direction}
+              type="button"
+              className="form-button row-editor-move"
+              data-control={`move-${direction}`}
+              aria-label={MOVE_LABEL[direction]}
+              title={MOVE_LABEL[direction]}
+              aria-disabled={busy || stale || moves[direction].kind === 'immovable'}
+              onClick={() => actions.move(direction)}
+            >
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+                <path d={MOVE_ARROW[direction]} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+          ))}
+        {anchor !== null && (
+          <button type="button" className="form-button destructive row-editor-delete" data-control="delete" aria-disabled={busy || stale} onClick={actions.delete}>
+            Delete
+          </button>
+        )}
+      </div>
+      {secondary && (
+        <div className="row-editor-secondary-actions">
+          {offersCopy && (
+            <button type="button" className="form-button" data-control="copy" aria-disabled={busy} onClick={actions.copyLink}>
+              Copy link
+            </button>
+          )}
+          {offersOpen && (
+            <button type="button" className="form-button" data-control="open" aria-disabled={busy} onClick={actions.openText}>
+              Open in text
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface SectionMoveProps {
+  options: readonly SectionOption[];
+  chosen: number | null;
+  moveOff: boolean;
+  busy: boolean;
+  onChoose(index: number): void;
+  onMove(): void;
+}
+
+/** Section-move picker in List view's row editor (G12, P2): browsing never moves; Enter or *Move to section* confirms. */
+export function SectionMove({ options, chosen, moveOff, busy, onChoose, onMove }: SectionMoveProps) {
+  return (
+    <div className="row-editor-section">
+      <SectionChoice
+        options={options}
+        chosen={chosen}
+        waiting={busy}
+        fallbackIndex={null}
+        control="section-choice"
+        onChoose={onChoose}
+        onConfirm={onMove}
+      />
+      <button type="button" className="form-button row-editor-section-action" data-control="move-section" aria-disabled={moveOff} onClick={onMove}>
+        Move to section
+      </button>
+    </div>
+  );
+}
+
+const MOVE_LABEL: Record<MoveDirection, string> = { up: 'Move up', down: 'Move down' };
+const MOVE_ARROW: Record<MoveDirection, string> = { up: 'M8 13.5v-11M3.5 7 8 2.5 12.5 7', down: 'M8 2.5v11M3.5 9 8 13.5 12.5 9' };
+const NOT_DONE = { save: 'Not saved', delete: 'Not deleted', move: 'Not moved' } as const;
+
+/** What became of the line, said where the change was refused (G13): nothing was stored. */
+function staleText({ by, became }: Stale, loaded: Anchor): string {
+  const refused = NOT_DONE[by];
+  const name = mappingOfLine(loaded.text)?.name ?? '';
+  if (became.kind === 'changed') return `${refused}: line ${loaded.line}, "${name}", was changed since this editor opened, and nothing was stored. It is now line ${became.now.line}:`;
+  return `${refused}: line ${loaded.line}, "${name}", has gone from the document since this editor opened, and nothing was stored.`;
+}

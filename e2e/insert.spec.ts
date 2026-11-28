@@ -84,7 +84,12 @@ test('an insert is a creation: one use at its time under the new key, held uses 
   expect(created![0]).toBeGreaterThanOrEqual(before);
   expect(created![0]).toBeLessThanOrEqual(after);
 
-  expect(await extension.sendRequest(undoOf(2, 'stocks https://s.example/'))).toEqual({ kind: 'applied', line: 2, text: 'stocks https://s.example/' });
+  expect(await extension.sendRequest(undoOf(2, 'stocks https://s.example/'))).toEqual({
+    kind: 'applied',
+    line: 2,
+    text: 'stocks https://s.example/',
+    retiredUsage: [expect.any(Number)],
+  });
   expect(await extension.readStorage()).toMatchObject({ mappings: seeded, usage: { [held]: usage[held] } });
   expect(Object.keys((await extension.readStorage()).usage as object)).toEqual([held]);
   const recorded = await changesWhen(changes, 2);
@@ -101,7 +106,7 @@ test('undo finds the inserted line by its text after lines were added above it, 
   // Another view's change since, standing in for one: a line put before line 1.
   await extension.seedStorage({ mappings: `\\ top\n${DAILY}${STOCKS}\n`, usage });
 
-  expect(await extension.sendRequest(undoOf(3, STOCKS))).toEqual({ kind: 'applied', line: 4, text: STOCKS });
+  expect(await extension.sendRequest(undoOf(3, STOCKS))).toEqual({ kind: 'applied', line: 4, text: STOCKS, retiredUsage: [expect.any(Number)] });
   expect(await storedDocument(extension)).toBe(`\\ top\n${DAILY}`);
 });
 
@@ -114,7 +119,7 @@ test('a CRLF document without a final break, and a last line ending in a lone CR
     const reply = await extension.sendRequest(insertOf('b', 'y:2'));
     expect(await storedDocument(extension)).toBe(inserted);
     const { line, text, endingGiven } = reply as { line: number; text: string; endingGiven: EndingGiven };
-    expect(await extension.sendRequest(undoOf(line, text, endingGiven))).toEqual({ kind: 'applied', line, text: 'b    y:2' });
+    expect(await extension.sendRequest(undoOf(line, text, endingGiven))).toEqual({ kind: 'applied', line, text: 'b    y:2', retiredUsage: [expect.any(Number)] });
     expect(await storedDocument(extension)).toBe(document);
   }
 });
@@ -228,7 +233,7 @@ test('lone surrogates are stored as U+FFFD, and the line replied is the line sto
 
   expect(await extension.sendRequest(insertOf('a\uD800', 'https://f.example/'))).toEqual({ kind: 'name-taken', line: 1 });
   expect(await extension.sendRequest(insertOf('a�', 'https://f.example/'))).toEqual({ kind: 'name-taken', line: 1 });
-  expect(await extension.sendRequest(undoOf(1, text))).toEqual({ kind: 'applied', line: 1, text });
+  expect(await extension.sendRequest(undoOf(1, text))).toEqual({ kind: 'applied', line: 1, text, retiredUsage: [expect.any(Number)] });
   expect(await storedDocument(extension)).toBe('');
 });
 
@@ -239,7 +244,7 @@ test("an undo's undo puts the line back byte for byte in one change with the usa
   const changes = await extension.watchStorage();
 
   expect(await extension.sendRequest(insertOf('stocks', 'https://s.example/'))).toMatchObject({ kind: 'applied', line: 3, text: STOCKS });
-  expect(await extension.sendRequest(undoOf(3, STOCKS))).toEqual({ kind: 'applied', line: 3, text: STOCKS });
+  expect(await extension.sendRequest(undoOf(3, STOCKS))).toEqual({ kind: 'applied', line: 3, text: STOCKS, retiredUsage: [expect.any(Number)] });
   expect(await extension.readStorage()).toEqual({ mappings: DAILY, usage: { [mail]: [1_700_000_000_001] } });
   const before = Date.now();
   expect(await extension.sendRequest(reinsertOf(3, STOCKS))).toEqual({ kind: 'applied', line: 3, text: STOCKS });
@@ -252,7 +257,7 @@ test("an undo's undo puts the line back byte for byte in one change with the usa
   expect(created![0]).toBeGreaterThanOrEqual(before);
   expect(created![0]).toBeLessThanOrEqual(after);
 
-  expect(await extension.sendRequest(undoOf(3, STOCKS))).toEqual({ kind: 'applied', line: 3, text: STOCKS });
+  expect(await extension.sendRequest(undoOf(3, STOCKS))).toEqual({ kind: 'applied', line: 3, text: STOCKS, retiredUsage: [expect.any(Number)] });
   expect(await extension.readStorage()).toEqual({ mappings: DAILY, usage: { [mail]: [1_700_000_000_001] } });
   const recorded = await changesWhen(changes, 4);
   expect(recorded.map((change) => Object.keys(change).sort())).toEqual(Array.from({ length: 4 }, () => ['mappings', 'usage']));

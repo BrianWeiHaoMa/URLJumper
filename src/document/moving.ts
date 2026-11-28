@@ -8,6 +8,7 @@
 import { findAnchor, type Anchor } from './anchor';
 import { readDocument, type ReadLine } from './grammar';
 import { moveLine } from './line-edits';
+import { findSection, isInSection, lastLineHolding, type HeadingIdentity } from './sections';
 
 export type MoveDirection = 'up' | 'down';
 
@@ -28,6 +29,29 @@ export function moveMapping(document: string, anchor: Anchor, direction: MoveDir
   if (from === undefined) return { kind: 'stale' };
   const to = neighbouringMapping(lines, from, direction);
   if (to === undefined) return { kind: 'immovable', passing: null };
+  return applyMove(lines, from, to);
+}
+
+/**
+ * `document` with the mapping line `anchor` names moved to the section whose heading has `heading` (G12, G13):
+ * cut and pasted after the last non-whitespace line of that section (directly after its heading when empty).
+ * Returns `stale` when either the anchored line or the chosen heading is no longer found, and `immovable`
+ * when the line is already in that section (`passing: null`) or moving would pass a line with its name.
+ */
+export function moveMappingToSection(document: string, anchor: Anchor, heading: HeadingIdentity): MoveResult {
+  const { lines } = readDocument(document);
+  const from = findAnchor(lines, anchor.line, anchor.text);
+  if (from === undefined) return { kind: 'stale' };
+  const section = findSection(lines, heading);
+  if (section === undefined) return { kind: 'stale' };
+  if (isInSection(section, from)) return { kind: 'immovable', passing: null };
+  const after = lastLineHolding(lines, section.heading.first, section.last);
+  // Removing `from` shifts every later line down by one, so moving down lands at `after` rather than `after + 1`.
+  const to = from < after ? after : after + 1;
+  return applyMove(lines, from, to);
+}
+
+function applyMove(lines: readonly ReadLine[], from: number, to: number): MoveResult {
   const after = moveLine(lines, from, to);
   const moved = readDocument(after).lines;
   const passing = lineWithItsNamePassed(lines, moved, from, to);
@@ -35,7 +59,7 @@ export function moveMapping(document: string, anchor: Anchor, direction: MoveDir
   return { kind: 'applied', document: after, from, line: to, text: moved[to - 1]!.text };
 }
 
-/** What `moveMapping` would do with the mapping line `anchor` names: applied from line `from` to line `line`, stale, or refused and why. */
+/** What `moveMapping` or `moveMappingToSection` would do with the mapping line `anchor` names: applied from line `from` to line `line`, stale, or refused and why. */
 export type MoveOffer = { kind: 'applied'; from: number; line: number } | { kind: 'stale' } | Immovable;
 
 /** What each move of the mapping line `anchor` names would come to on `document` as last read: the moves a row editor offers, and why one is not. */
@@ -45,6 +69,12 @@ export function movesAdmitted(document: string, anchor: Anchor): Record<MoveDire
     return result.kind === 'applied' ? { kind: 'applied', from: result.from, line: result.line } : result;
   };
   return { up: offer('up'), down: offer('down') };
+}
+
+/** What moving the mapping line `anchor` names to `heading`'s section would come to on `document` as last read. */
+export function sectionMoveAdmitted(document: string, anchor: Anchor, heading: HeadingIdentity): MoveOffer {
+  const result = moveMappingToSection(document, anchor, heading);
+  return result.kind === 'applied' ? { kind: 'applied', from: result.from, line: result.line } : result;
 }
 
 export type MoveBackResult =

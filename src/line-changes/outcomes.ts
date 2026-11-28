@@ -42,12 +42,20 @@ export function insertedOutcome(reply: Applied<InsertReply>): Outcome {
 
 /** A rewrite stored over the line whose exact text was `former`: Undo puts that text back as it was, never formatted again. */
 export function rewrittenOutcome(reply: Applied<RewriteReply>, former: string): Outcome {
-  return { kind: 'rewritten', name: nameOf(reply.text), line: reply.line, undo: { kind: 'undo', act: 'restore', line: reply.line, text: reply.text, former } };
+  const undo: UndoRequest =
+    reply.retiredUsage === undefined
+      ? { kind: 'undo', act: 'restore', line: reply.line, text: reply.text, former }
+      : { kind: 'undo', act: 'restore', line: reply.line, text: reply.text, former, retiredUsage: reply.retiredUsage };
+  return { kind: 'rewritten', name: nameOf(reply.text), line: reply.line, undo };
 }
 
 /** A Delete stored: Undo puts the line back as the line number it had. */
 export function removedOutcome(reply: Applied<RemoveReply>): Outcome {
-  return { kind: 'removed', name: nameOf(reply.text), line: reply.line, undo: { kind: 'undo', act: 'reinsert', line: reply.line, text: reply.text } };
+  const undo: UndoRequest =
+    reply.retiredUsage === undefined
+      ? { kind: 'undo', act: 'reinsert', line: reply.line, text: reply.text }
+      : { kind: 'undo', act: 'reinsert', line: reply.line, text: reply.text, retiredUsage: reply.retiredUsage };
+  return { kind: 'removed', name: nameOf(reply.text), line: reply.line, undo };
 }
 
 /** A move stored: Undo moves the line, as the move left it, back to the number it had where the move found it (G15). */
@@ -75,11 +83,21 @@ export function outcomeOfUndo(request: UndoRequest, reply: UndoReply): Outcome {
   if (reply.kind !== 'applied') return { kind: 'refused', message: refusalText(request, reply) };
   const { line, text } = reply;
   const name = nameOf(text);
-  if (request.act === 'remove') return { kind: 'removed', name, line, undo: { kind: 'undo', act: 'reinsert', line, text } };
+  if (request.act === 'remove') {
+    const undo: UndoRequest =
+      reply.retiredUsage === undefined
+        ? { kind: 'undo', act: 'reinsert', line, text }
+        : { kind: 'undo', act: 'reinsert', line, text, retiredUsage: reply.retiredUsage };
+    return { kind: 'removed', name, line, undo };
+  }
   if (request.act === 'reinsert') return { kind: 'put-back', name, line, undo: removal(reply) };
   // `send` accepts a move back's applied reply only with the number it found the line at, which its Undo goes back to.
   if (request.act === 'move-back') return { kind: 'moved-back', name, line, undo: { kind: 'undo', act: 'move-back', line, text, to: reply.from! } };
-  return { kind: 'restored', name, line, undo: { kind: 'undo', act: 'restore', line, text, former: request.text } };
+  const undo: UndoRequest =
+    reply.retiredUsage === undefined
+      ? { kind: 'undo', act: 'restore', line, text, former: request.text }
+      : { kind: 'undo', act: 'restore', line, text, former: request.text, retiredUsage: reply.retiredUsage };
+  return { kind: 'restored', name, line, undo };
 }
 
 /** What the confirmation says: the name and the line (L2), or why an Undo stored nothing. */

@@ -20,17 +20,29 @@ describe('each stored change offers the inverse request as its Undo, built from 
     expect(undoOf(insertedOutcome({ kind: 'applied', line: 2, text: LINE, headingMissing: true }))).toEqual({ kind: 'undo', act: 'remove', line: 2, text: LINE });
   });
 
-  test("a rewrite's Undo restores the line's former exact text, never values formatted again", () => {
+  test("a rewrite's Undo restores the line's former exact text, never values formatted again, and carries retiredUsage when present", () => {
     expect(rewrittenOutcome({ kind: 'applied', line: 7, text: LINE }, FORMER)).toEqual({
       kind: 'rewritten',
       name: 'stocks',
       line: 7,
       undo: { kind: 'undo', act: 'restore', line: 7, text: LINE, former: FORMER },
     });
+    expect(rewrittenOutcome({ kind: 'applied', line: 7, text: LINE, retiredUsage: [10, 20] }, FORMER)).toEqual({
+      kind: 'rewritten',
+      name: 'stocks',
+      line: 7,
+      undo: { kind: 'undo', act: 'restore', line: 7, text: LINE, former: FORMER, retiredUsage: [10, 20] },
+    });
   });
 
-  test("a Delete's Undo puts the line back as the line number it had", () => {
+  test("a Delete's Undo puts the line back as the line number it had, carrying retiredUsage (including empty for unused)", () => {
     expect(removedOutcome({ kind: 'applied', line: 3, text: LINE })).toEqual({ kind: 'removed', name: 'stocks', line: 3, undo: { kind: 'undo', act: 'reinsert', line: 3, text: LINE } });
+    expect(removedOutcome({ kind: 'applied', line: 3, text: LINE, retiredUsage: [] })).toEqual({
+      kind: 'removed',
+      name: 'stocks',
+      line: 3,
+      undo: { kind: 'undo', act: 'reinsert', line: 3, text: LINE, retiredUsage: [] },
+    });
   });
 
   test("a move's Undo moves the line, as the move left it, back to the number it had where the move found it, not by the opposite move", () => {
@@ -84,12 +96,17 @@ describe("each Undo is a change of its own, whose outcome offers that change's i
     expect(again).toEqual({ kind: 'moved-back', name: 'stocks', line: 3, undo: { kind: 'undo', act: 'move-back', line: 3, text: 'stocks u:1', to: 6 } });
   });
 
-  test("restoring a rewritten line: its Undo restores the rewritten text, and that one's the former again", () => {
-    const rewritten = rewrittenOutcome({ kind: 'applied', line: 7, text: LINE }, FORMER);
-    const restored = outcomeOfUndo(undoOf(rewritten), { kind: 'applied', line: 7, text: FORMER });
-    expect(restored).toEqual({ kind: 'restored', name: 'stock', line: 7, undo: { kind: 'undo', act: 'restore', line: 7, text: FORMER, former: LINE } });
-    const again = outcomeOfUndo(undoOf(restored), { kind: 'applied', line: 5, text: LINE });
-    expect(again).toEqual({ kind: 'restored', name: 'stocks', line: 5, undo: { kind: 'undo', act: 'restore', line: 5, text: LINE, former: FORMER } });
+  test("restoring a rewritten line: its Undo restores the rewritten text, and that one's the former again, preserving retiredUsage", () => {
+    const rewritten = rewrittenOutcome({ kind: 'applied', line: 7, text: LINE, retiredUsage: [1, 2] }, FORMER);
+    const restored = outcomeOfUndo(undoOf(rewritten), { kind: 'applied', line: 7, text: FORMER, retiredUsage: [3] });
+    expect(restored).toEqual({ kind: 'restored', name: 'stock', line: 7, undo: { kind: 'undo', act: 'restore', line: 7, text: FORMER, former: LINE, retiredUsage: [3] } });
+    const again = outcomeOfUndo(undoOf(restored), { kind: 'applied', line: 5, text: LINE, retiredUsage: [1, 2] });
+    expect(again).toEqual({ kind: 'restored', name: 'stocks', line: 5, undo: { kind: 'undo', act: 'restore', line: 5, text: LINE, former: FORMER, retiredUsage: [1, 2] } });
+  });
+
+  test("removing an inserted line via Undo carries its retiredUsage into the recursive reinsert Undo", () => {
+    const removed = outcomeOfUndo({ kind: 'undo', act: 'remove', line: 4, text: LINE }, { kind: 'applied', line: 4, text: LINE, retiredUsage: [55] });
+    expect(removed).toEqual({ kind: 'removed', name: 'stocks', line: 4, undo: { kind: 'undo', act: 'reinsert', line: 4, text: LINE, retiredUsage: [55] } });
   });
 });
 

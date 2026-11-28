@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { EXAMPLE_DOCUMENT } from './example';
-import { moveLineBack, moveMapping, movesAdmitted, type MoveDirection } from './moving';
+import { moveLineBack, moveMapping, moveMappingToSection, movesAdmitted, sectionMoveAdmitted, type MoveDirection } from './moving';
 
 /** Moves the line `text` (named as line `line`) and expects it applied, giving `document`; returns the result. */
 function expectMoved(original: string, line: number, text: string, direction: MoveDirection, document: string) {
@@ -144,5 +144,118 @@ describe('a moved line moved back to the number it had (G15)', () => {
     expect(moveLineBack(moved.document, { line: moved.line, text: moved.text }, moved.from)).toEqual({ kind: 'applied', document: 'a u:1\nb u:2\r\nc u:3', line: 2, text: 'b u:2', from: 3 });
     expect(moveLineBack('a u:1\nb u:2\r', { line: 2, text: 'b u:2\r' }, 1)).toEqual({ kind: 'applied', document: 'b u:2\r\na u:1', line: 1, text: 'b u:2', from: 2 });
     expect(moveLineBack('b u:2\na u:1\nc u:3\r', { line: 1, text: 'b u:2' }, 3)).toEqual({ kind: 'applied', document: 'a u:1\nc u:3\r\nb u:2', line: 3, text: 'b u:2', from: 1 });
+  });
+});
+
+describe('a mapping line moved to another section (G12, G13, G15)', () => {
+  test('moves up and down into populated sections after their last non-whitespace line, preserving untouched lines byte for byte', () => {
+    const doc = ['\\ First', 'a\thttps://a.example/', 'b  https://b.example/  \\ note', '', '\\ Second', 'c  https://c.example/', ''].join('\n');
+    // Move down (from < after): lands at `after` (line 6), not `after + 1` (line 7).
+    const down = moveMappingToSection(doc, { line: 2, text: 'a\thttps://a.example/' }, { texts: ['\\ Second'], before: 0 });
+    expect(down).toEqual({
+      kind: 'applied',
+      document: ['\\ First', 'b  https://b.example/  \\ note', '', '\\ Second', 'c  https://c.example/', 'a\thttps://a.example/', ''].join('\n'),
+      from: 2,
+      line: 6,
+      text: 'a\thttps://a.example/',
+    });
+    // Move up (from > after): lands at `after + 1` (line 4), before the blank line separating sections.
+    const up = moveMappingToSection(doc, { line: 6, text: 'c  https://c.example/' }, { texts: ['\\ First'], before: 0 });
+    expect(up).toEqual({
+      kind: 'applied',
+      document: ['\\ First', 'a\thttps://a.example/', 'b  https://b.example/  \\ note', 'c  https://c.example/', '', '\\ Second', ''].join('\n'),
+      from: 6,
+      line: 4,
+      text: 'c  https://c.example/',
+    });
+  });
+
+  test('moves into empty top, middle, and bottom sections (including EOF without trailing break)', () => {
+    // Empty top section
+    const topEmpty = ['\\ EmptyTop', '', '\\ Main', 'a  https://a.example/', ''].join('\n');
+    expect(moveMappingToSection(topEmpty, { line: 4, text: 'a  https://a.example/' }, { texts: ['\\ EmptyTop'], before: 0 })).toEqual({
+      kind: 'applied',
+      document: ['\\ EmptyTop', 'a  https://a.example/', '', '\\ Main', ''].join('\n'),
+      from: 4,
+      line: 2,
+      text: 'a  https://a.example/',
+    });
+    // Empty middle section: moving down must land before the blank line and next section's heading, not after it.
+    const midEmpty = ['\\ One', 'a  https://a.example/', '\\ Two', '', '\\ Three', 'c  https://c.example/', ''].join('\n');
+    expect(moveMappingToSection(midEmpty, { line: 2, text: 'a  https://a.example/' }, { texts: ['\\ Two'], before: 0 })).toEqual({
+      kind: 'applied',
+      document: ['\\ One', '\\ Two', 'a  https://a.example/', '', '\\ Three', 'c  https://c.example/', ''].join('\n'),
+      from: 2,
+      line: 3,
+      text: 'a  https://a.example/',
+    });
+    // Empty bottom section without trailing newline: G12 ending rules apply.
+    const endEmpty = ['\\ One', 'a  https://a.example/', '\\ End'].join('\r\n');
+    const toEnd = moveMappingToSection(endEmpty, { line: 2, text: 'a  https://a.example/' }, { texts: ['\\ End'], before: 0 });
+    expect(toEnd).toEqual({
+      kind: 'applied',
+      document: ['\\ One', '\\ End', 'a  https://a.example/'].join('\r\n'),
+      from: 2,
+      line: 3,
+      text: 'a  https://a.example/',
+    });
+    if (toEnd.kind !== 'applied') throw new Error(toEnd.kind);
+    expect(moveLineBack(toEnd.document, { line: toEnd.line, text: toEnd.text }, toEnd.from)).toEqual({
+      kind: 'applied',
+      document: endEmpty,
+      line: 2,
+      text: 'a  https://a.example/',
+      from: 3,
+    });
+  });
+
+  test('moves a line before the first heading into a section, and reverses via moveLineBack (including when headings merged)', () => {
+    const preHeading = ['top  https://top.example/', '\\ Work', 'w  https://w.example/', ''].join('\n');
+    const moved = moveMappingToSection(preHeading, { line: 1, text: 'top  https://top.example/' }, { texts: ['\\ Work'], before: 0 });
+    expect(moved).toEqual({
+      kind: 'applied',
+      document: ['\\ Work', 'w  https://w.example/', 'top  https://top.example/', ''].join('\n'),
+      from: 1,
+      line: 3,
+      text: 'top  https://top.example/',
+    });
+    if (moved.kind !== 'applied') throw new Error(moved.kind);
+    const back = moveLineBack(moved.document, { line: moved.line, text: moved.text }, moved.from);
+    expect(back).toEqual({ kind: 'applied', document: preHeading, line: 1, text: 'top  https://top.example/', from: 3 });
+
+    // Moving the sole line out of Sec1 merges \ Sec1 and \ Sec2 into one heading; Undo splits them back.
+    const mergeDoc = ['\\ Sec1', 'only  https://o.example/', '\\ Sec2', 'b  https://b.example/', ''].join('\n');
+    const merged = moveMappingToSection(mergeDoc, { line: 2, text: 'only  https://o.example/' }, { texts: ['\\ Sec2'], before: 0 });
+    expect(merged).toEqual({
+      kind: 'applied',
+      document: ['\\ Sec1', '\\ Sec2', 'b  https://b.example/', 'only  https://o.example/', ''].join('\n'),
+      from: 2,
+      line: 4,
+      text: 'only  https://o.example/',
+    });
+    if (merged.kind !== 'applied') throw new Error(merged.kind);
+    const unmerged = moveLineBack(merged.document, { line: merged.line, text: merged.text }, merged.from);
+    expect(unmerged).toEqual({ kind: 'applied', document: mergeDoc, line: 2, text: 'only  https://o.example/', from: 4 });
+    if (unmerged.kind !== 'applied') throw new Error(unmerged.kind);
+    expect(moveLineBack(unmerged.document, { line: unmerged.line, text: unmerged.text }, unmerged.from)).toEqual({
+      kind: 'applied',
+      document: merged.document,
+      line: 4,
+      text: 'only  https://o.example/',
+      from: 2,
+    });
+  });
+
+  test('refuses current section by membership, vanished heading as stale, and duplicate-name barrier as immovable', () => {
+    const doc = ['\\ One', 'a  https://a.example/', 'b  https://b.example/', '\\ Two', 'a  https://dup.example/', 'c  https://c.example/'].join('\n');
+    // Already in \ One even though `a` is not the last line in \ One.
+    expect(moveMappingToSection(doc, { line: 2, text: 'a  https://a.example/' }, { texts: ['\\ One'], before: 0 })).toEqual({ kind: 'immovable', passing: null });
+    expect(sectionMoveAdmitted(doc, { line: 2, text: 'a  https://a.example/' }, { texts: ['\\ One'], before: 0 })).toEqual({ kind: 'immovable', passing: null });
+    // Moving `a` down into \ Two would pass line 5 (`a  https://dup.example/`).
+    expect(moveMappingToSection(doc, { line: 2, text: 'a  https://a.example/' }, { texts: ['\\ Two'], before: 0 })).toEqual({ kind: 'immovable', passing: 5 });
+    expect(sectionMoveAdmitted(doc, { line: 2, text: 'a  https://a.example/' }, { texts: ['\\ Two'], before: 0 })).toEqual({ kind: 'immovable', passing: 5 });
+    // Missing heading is stale (G13), never falls back to end of document.
+    expect(moveMappingToSection(doc, { line: 3, text: 'b  https://b.example/' }, { texts: ['\\ Gone'], before: 0 })).toEqual({ kind: 'stale' });
+    expect(sectionMoveAdmitted(doc, { line: 3, text: 'b  https://b.example/' }, { texts: ['\\ Gone'], before: 0 })).toEqual({ kind: 'stale' });
   });
 });

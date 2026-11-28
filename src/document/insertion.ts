@@ -5,7 +5,7 @@
 import { readDocument, type ReadLine } from './grammar';
 import { insertLineAfter, type EndingGiven } from './line-edits';
 import { formatNewLine, urlColumn } from './line-format';
-import { findSection, type HeadingIdentity } from './sections';
+import { findSection, lastLineHolding, type HeadingIdentity } from './sections';
 import { validateMapping, type MappingFields, type Validation } from './validation';
 
 export type InsertResult =
@@ -32,9 +32,4 @@ export function insertionPoint(lines: readonly ReadLine[], heading: HeadingIdent
   const section = heading === null ? undefined : findSection(lines, heading);
   if (section) return { after: lastLineHolding(lines, section.heading.first, section.last), headingMissing: false };
   return { after: lastLineHolding(lines, 1, lines.length), headingMissing: heading !== null };
-}
-
-/** The last line from `first` to `last` that holds more than whitespace; 0 when none does. */
-function lastLineHolding(lines: readonly ReadLine[], first: number, last: number): number {
-  return lines.slice(first - 1, last).findLast((line) => /\S/.test(line.text))?.number ?? 0;
 }

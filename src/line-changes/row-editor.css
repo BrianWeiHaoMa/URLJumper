@@ -32,6 +32,20 @@
   padding: 4px 7px;
 }
 
+.row-editor-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.row-editor-section .sections {
+  max-height: 84px;
+}
+
+.row-editor-section-action {
+  align-self: flex-start;
+}
+
 .row-editor-note {
   margin: 0;
   overflow-wrap: anywhere;

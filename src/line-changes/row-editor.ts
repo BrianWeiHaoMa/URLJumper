@@ -6,8 +6,9 @@ import { anchorAt, findAnchor, type Anchor } from '../document/anchor';
 import { fillArgument } from '../document/argument';
 import { mappingOfLine, readDocument, type Mapping } from '../document/grammar';
 import { insertionPoint } from '../document/insertion';
-import { moveMapping, type Immovable, type MoveDirection, type MoveOffer } from '../document/moving';
+import { moveMapping, moveMappingToSection, type Immovable, type MoveDirection, type MoveOffer } from '../document/moving';
 import { rewriteChecks } from '../document/rewriting';
+import type { HeadingIdentity } from '../document/sections';
 import { checkMapping, holderOfName, type FieldProblem, type MappingFields } from '../document/validation';
 
 /** The fields an editor opened on the line whose exact text is `text` starts with: its name, URL, and note, empty for none. */
@@ -89,6 +90,16 @@ export function attemptFooter(change: string): string {
   return `Enter tries to ${change} · the line has changed`;
 }
 
+/** What Enter does on the section-move picker or button (L2). */
+export function sectionMoveFooter(offer: MoveOffer | null, line: number, headingMissing: boolean): string {
+  if (offer === null) return 'Enter does nothing · choose a section';
+  if (offer.kind === 'applied') return `Enter moves line ${offer.from} to line ${offer.line}`;
+  if (offer.kind === 'stale') {
+    return headingMissing ? `Enter tries to move line ${line} · the section heading is no longer there` : attemptFooter(`move line ${line}`);
+  }
+  return `Enter does nothing · ${whySectionImmovable(offer, line)}`;
+}
+
 /** What a move the worker refused as immovable says (G13, G21), by `document`, the stored document it refused on: nothing was stored, and why. */
 export function notMovedText(document: string, anchor: Anchor, direction: MoveDirection): string {
   const refused = moveMapping(document, anchor, direction);
@@ -96,8 +107,21 @@ export function notMovedText(document: string, anchor: Anchor, direction: MoveDi
   return refused.kind === 'immovable' ? `Not moved: ${whyImmovable(direction, refused, line)} now, and nothing was stored.` : 'Not moved: nothing was stored.';
 }
 
+/** What a section move the worker refused as immovable says (G13, G21), by `document`, the stored document it refused on. */
+export function notMovedToSectionText(document: string, anchor: Anchor, heading: HeadingIdentity): string {
+  const refused = moveMappingToSection(document, anchor, heading);
+  const line = textViewLine(document, anchor);
+  return refused.kind === 'immovable' ? `Not moved: ${whySectionImmovable(refused, line)} now, and nothing was stored.` : 'Not moved: nothing was stored.';
+}
+
 /** Why the line, standing as line `line`, cannot move that way (G12): no mapping lies beyond it, or a line with its name is in the way. */
 function whyImmovable(direction: MoveDirection, { passing }: Immovable, line: number): string {
   if (passing === null) return `line ${line} is the ${direction === 'up' ? 'first' : 'last'} mapping`;
+  return `line ${passing}, which has this name, is in the way`;
+}
+
+/** Why the line, standing as line `line`, cannot move to the chosen section (G12): already there, or a line with its name is in the way. */
+function whySectionImmovable({ passing }: Immovable, line: number): string {
+  if (passing === null) return `line ${line} is already in this section`;
   return `line ${passing}, which has this name, is in the way`;
 }

@@ -24,6 +24,8 @@ export function rowEditor(page: Page) {
     moves: page.locator('.row-editor-main-actions'),
     moveUp: page.getByRole('button', { name: 'Move up', exact: true }),
     moveDown: page.getByRole('button', { name: 'Move down', exact: true }),
+    sectionChoice: editor.getByRole('listbox', { name: 'Section', exact: true }),
+    moveToSection: editor.getByRole('button', { name: 'Move to section', exact: true }),
     openInText: page.getByRole('button', { name: 'Open in text', exact: true }),
     cancel: page.getByRole('button', { name: 'Cancel', exact: true }),
     editAgain: page.getByRole('button', { name: 'Edit again', exact: true }),

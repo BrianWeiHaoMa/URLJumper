@@ -29,7 +29,12 @@ test("a rewrite of F11's news line keeps its URL's column and its note's, every 
   const changes = await extension.watchStorage();
 
   const text = `hn  ${news.slice('news'.length)}`;
-  expect(await extension.sendRequest(rewriteOf(4, news, 'hn', 'https://news.ycombinator.com/', 'a comment after a mapping is its note'))).toEqual({ kind: 'applied', line: 4, text });
+  expect(await extension.sendRequest(rewriteOf(4, news, 'hn', 'https://news.ycombinator.com/', 'a comment after a mapping is its note'))).toEqual({
+    kind: 'applied',
+    line: 4,
+    text,
+    retiredUsage: [],
+  });
   expect(text.indexOf('https://')).toBe(news.indexOf('https://'));
   expect(text.indexOf('\\ a comment')).toBe(news.indexOf('\\ a comment'));
   expect(await storedDocument(extension)).toBe(example.replace(news, text));
@@ -39,8 +44,8 @@ test("a rewrite of F11's news line keeps its URL's column and its note's, every 
 
 test('a rewrite finds its line by its text after lines were added above it, and keeps its ending', async ({ extension }) => {
   await extension.seedStorage({ mappings: '\\ new\nn  n:1\na  u:1\nb  v:2\r\nc  w:3' });
-  expect(await extension.sendRequest(rewriteOf(2, 'b  v:2', 'bb', 'v:3'))).toEqual({ kind: 'applied', line: 4, text: 'bb v:3' });
-  expect(await extension.sendRequest(rewriteOf(5, 'c  w:3', 'c', 'w:4', 'note'))).toEqual({ kind: 'applied', line: 5, text: 'c  w:4 \\ note' });
+  expect(await extension.sendRequest(rewriteOf(2, 'b  v:2', 'bb', 'v:3'))).toEqual({ kind: 'applied', line: 4, text: 'bb v:3', retiredUsage: [] });
+  expect(await extension.sendRequest(rewriteOf(5, 'c  w:3', 'c', 'w:4', 'note'))).toEqual({ kind: 'applied', line: 5, text: 'c  w:4 \\ note', retiredUsage: [] });
   expect(await storedDocument(extension)).toBe('\\ new\nn  n:1\na  u:1\nbb v:3\r\nc  w:4 \\ note');
 });
 
@@ -90,7 +95,7 @@ test('a remove takes its line away with its own ending, and a last line leaves t
     ['a a:1', 1, 'a a:1', ''],
   ] as const) {
     await extension.seedStorage({ mappings: document });
-    expect(await extension.sendRequest(removeOf(line, text))).toEqual({ kind: 'applied', line, text });
+    expect(await extension.sendRequest(removeOf(line, text))).toEqual({ kind: 'applied', line, text, retiredUsage: [] });
     expect(await storedDocument(extension), JSON.stringify(document)).toBe(removed);
   }
 });
@@ -150,14 +155,20 @@ test("a rewrite's Undo restores the former text exactly, the restore's own Undo 
   await extension.seedStorage({ mappings: original });
 
   const rewrite = await applied(extension, rewriteOf(2, former, 'shares', 'https://t.example/'));
-  expect(rewrite).toEqual({ kind: 'applied', line: 2, text: 'shares    https://t.example/' });
+  expect(rewrite).toEqual({ kind: 'applied', line: 2, text: 'shares    https://t.example/', retiredUsage: [] });
   const rewritten = `\\ Money\n${rewrite.text}\r\nz  z:1\n`;
   expect(await storedDocument(extension)).toBe(rewritten);
 
-  const restore: UndoRequest = { kind: 'undo', act: 'restore', line: rewrite.line, text: rewrite.text, former };
-  expect(await extension.sendRequest(restore)).toEqual({ kind: 'applied', line: 2, text: former });
+  const restore: UndoRequest = { kind: 'undo', act: 'restore', line: rewrite.line, text: rewrite.text, former, retiredUsage: [] };
+  const restored = await applied(extension, restore);
+  expect(restored).toEqual({ kind: 'applied', line: 2, text: former, retiredUsage: [expect.any(Number)] });
   expect(await storedDocument(extension)).toBe(original);
-  expect(await extension.sendRequest({ kind: 'undo', act: 'restore', line: 2, text: former, former: rewrite.text })).toEqual({ kind: 'applied', line: 2, text: rewrite.text });
+  expect(await extension.sendRequest({ kind: 'undo', act: 'restore', line: 2, text: former, former: rewrite.text })).toEqual({
+    kind: 'applied',
+    line: 2,
+    text: rewrite.text,
+    retiredUsage: [],
+  });
   expect(await storedDocument(extension)).toBe(rewritten);
 
   // Another window took the former name meanwhile, then changed the rewritten line.
