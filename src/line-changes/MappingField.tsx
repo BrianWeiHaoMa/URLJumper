@@ -18,8 +18,8 @@ const COPY_ICON = 'M5.5 10.5H4A1.5 1.5 0 0 1 2.5 9V4A1.5 1.5 0 0 1 4 2.5h5A1.5 1
 interface MappingFieldsGroupProps {
   values: MappingFields;
   invalid: Record<FieldName, boolean>;
-  /** The id of the form's problem, which describes every field. */
-  describedBy: string;
+  /** Per-field `aria-describedby` IDs so each invalid field references only its own active error or taken-name message (G32). */
+  describedBy: Partial<Record<FieldName, string>>;
   /** The fields take no typing while a change awaits its reply (G21). */
   readOnly?: boolean;
   /** The copy buttons are offered but wait while a change awaits its reply (G21). */
@@ -62,7 +62,7 @@ export function MappingFieldsGroup({ values, invalid, describedBy, readOnly, wai
               spellCheck={false}
               readOnly={readOnly}
               aria-invalid={invalid[field]}
-              aria-describedby={describedBy}
+              aria-describedby={describedBy[field] || undefined}
               value={values[field]}
               onChange={(event) => onChange(field, event.target.value)}
             />

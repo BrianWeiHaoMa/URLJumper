@@ -63,7 +63,7 @@ for (const host of SETTINGS_HOSTS) {
         const button = controls.getByRole('button', { name, exact: true });
         await expect(button).toHaveAttribute('title', title);
         await expect(button).toHaveClass(/icon-button/);
-        await expect(button).toHaveText('');
+        await expect(button).toHaveText(host === 'popup' ? '' : name);
         await expect(button.locator('svg')).toBeVisible();
         const box = (await button.boundingBox())!;
         expect(box.x).toBeGreaterThanOrEqual(right);

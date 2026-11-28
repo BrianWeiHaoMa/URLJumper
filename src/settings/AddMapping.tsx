@@ -24,6 +24,10 @@ interface AddMappingProps {
   open: boolean;
   /** The host's place for the view's controls in its header; none until it is drawn, and the control with it. */
   header: HTMLElement | null | undefined;
+  /** Whether to show a visible label beside the plus icon (full settings page). */
+  showLabel?: boolean;
+  /** Whether Cancel restores focus to the header button (false when an inline button owns cancel focus). */
+  restoreFocusOnCancel?: boolean;
   /** The tab the popup was opened on, whose address the form's *Copy tab URL* copies; undefined on the options page. */
   openerTab: { url: string | undefined } | undefined;
   /** While true the control is offered but waits, as the pencils do while a change awaits its reply. */
@@ -42,7 +46,23 @@ interface AddMappingProps {
   onFocusChange(focused: 'add' | 'copy' | null): void;
 }
 
-export function AddMapping({ document, open, header, openerTab, waiting, onOpen, onSaved, onEditInstead, onCancel, onBusy, onTyped, sayWhatEnterDoes, onFocusChange }: AddMappingProps) {
+export function AddMapping({
+  document,
+  open,
+  header,
+  showLabel = false,
+  restoreFocusOnCancel = true,
+  openerTab,
+  waiting,
+  onOpen,
+  onSaved,
+  onEditInstead,
+  onCancel,
+  onBusy,
+  onTyped,
+  sayWhatEnterDoes,
+  onFocusChange,
+}: AddMappingProps) {
   const control = useRef<HTMLButtonElement>(null);
   const form = useRef<HTMLElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
@@ -53,9 +73,9 @@ export function AddMapping({ document, open, header, openerTab, waiting, onOpen,
   // form taller than the view opening part way down.
   useLayoutEffect(() => {
     if (open) form.current?.scrollIntoView({ block: 'nearest' });
-    else if (cancelled.current) control.current?.focus();
+    else if (cancelled.current && restoreFocusOnCancel) control.current?.focus();
     cancelled.current = false;
-  }, [open]);
+  }, [open, restoreFocusOnCancel]);
 
   const activate = () => {
     if (waiting) return;
@@ -68,8 +88,18 @@ export function AddMapping({ document, open, header, openerTab, waiting, onOpen,
   // In the host's header once it is drawn, there while the form is open.
   const shownControl = header
     ? createPortal(
-        <button ref={control} type="button" className="icon-button list-add" aria-label="Add mapping" title="Add mapping" aria-disabled={waiting} onClick={activate} {...focusEvents}>
+        <button
+          ref={control}
+          type="button"
+          className={showLabel ? 'icon-button icon-button-labeled list-add' : 'icon-button list-add'}
+          aria-label="Add mapping"
+          title="Add mapping"
+          aria-disabled={waiting}
+          onClick={activate}
+          {...focusEvents}
+        >
           <PlusIcon />
+          {showLabel && <span className="icon-button-label">Add mapping</span>}
         </button>,
         header,
       )

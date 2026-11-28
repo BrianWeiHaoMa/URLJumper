@@ -246,7 +246,7 @@ test('OptionsPage keeps location.hash in sync across view switches, accepted has
   await expect(listView(page).rows).toHaveCount(6);
 
   // Fix in text -> hash updates to #view=text&line=6 -> Reload stays on Text line 6.
-  await page.getByRole('button', { name: 'Fix in text' }).click();
+  await page.getByRole('button', { name: 'Fix line 6 in text' }).click();
   await expect(page).toHaveURL(extension.url('options.html#view=text&line=6'));
   const view = textView(page);
   await expect(view.area).toBeEditable();

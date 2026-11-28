@@ -212,9 +212,11 @@ export async function boxEdgeDrawnWhole(page: Page, box: Locator, end: 'top' | '
   const place = () => element.evaluate((node: HTMLElement) => JSON.stringify((node.firstElementChild ?? node).getBoundingClientRect()));
   const before = await place();
   const clip = await element.evaluate((node: HTMLElement, end) => {
+    node.style.borderColor = 'transparent';
     const area = node.getBoundingClientRect();
     return { x: area.left, width: area.width, y: (end === 'top' ? area.top : area.bottom) - 20, height: 40 };
   }, end);
+  await frames();
   const drawn = await page.screenshot({ clip, caret: 'hide' });
   await element.evaluate((node: HTMLElement, end) => {
     const style = getComputedStyle(node);
@@ -226,7 +228,7 @@ export async function boxEdgeDrawnWhole(page: Page, box: Locator, end: 'top' | '
   const moved = (await place()) !== before;
   const roomy = await page.screenshot({ clip, caret: 'hide' });
   await element.evaluate((node: HTMLElement) => {
-    for (const property of ['padding-top', 'padding-bottom', 'margin-top', 'margin-bottom']) node.style.removeProperty(property);
+    for (const property of ['border-color', 'padding-top', 'padding-bottom', 'margin-top', 'margin-bottom']) node.style.removeProperty(property);
   });
   await frames();
   if (moved) throw new Error('the box moved while it was pictured');

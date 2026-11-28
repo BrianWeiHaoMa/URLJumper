@@ -49,7 +49,7 @@ type ImportMeets = { kind: 'nothing-unsaved' } | { kind: 'not-kept'; message: st
  * Save, shown afresh for each Import over nothing unsaved with the file as its draft, which asks about another
  * view's kept draft as it opens (G19, G20). The host's caret line is for the view as it opens.
  */
-export function TextView({ headerControls, sayWhatEnterDoes, caretLine, transferDraft, ...props }: SettingsViewProps) {
+export function TextView({ headerControls, headerLabels, sayWhatEnterDoes, caretLine, transferDraft, ...props }: SettingsViewProps) {
   const [imported, setImported] = useState<{ file: ImportedText; count: number }>();
   const [dirty, setDirty] = useState(false);
   const hasUnsaved = useRef((_storedText: string) => false);
@@ -76,8 +76,8 @@ export function TextView({ headerControls, sayWhatEnterDoes, caretLine, transfer
   const focusChange = (control: 'import' | 'export') => (on: boolean) => setFocused(on ? control : null);
   return (
     <>
-      <Import header={headerControls} onImport={take} onFocusChange={focusChange('import')} />
-      <Export header={headerControls} hasUnsavedEdits={(text) => hasUnsaved.current(text)} dirty={dirty} onFocusChange={focusChange('export')} />
+      <Import header={headerControls} showLabel={headerLabels} onImport={take} onFocusChange={focusChange('import')} />
+      <Export header={headerControls} showLabel={headerLabels} hasUnsavedEdits={(text) => hasUnsaved.current(text)} dirty={dirty} onFocusChange={focusChange('export')} />
       <TextEditor
         key={imported?.count ?? 0}
         {...props}

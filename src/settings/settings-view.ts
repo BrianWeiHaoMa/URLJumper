@@ -63,6 +63,10 @@ export interface SettingsViewProps {
   transferDraft?: DraftTransferRequest;
   /** Given by the options page: enables native `beforeunload` warning only while Chrome failed to keep a draft. */
   warnOnUnload?: boolean;
+  /** Given by the options page: renders visible labels beside the header action icons (*Add mapping*, *Import…*, *Export…*). */
+  headerLabels?: boolean;
+  /** Given by the popup host: moves focus once to the view's first interactive control after initial async load if focus is still on the view tab. */
+  focusFirstOnReady?: boolean;
 }
 
 /** What a view asks before its host shows another view in its place (G19). */

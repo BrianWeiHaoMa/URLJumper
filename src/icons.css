@@ -15,6 +15,15 @@
   cursor: pointer;
 }
 
+.icon-button-labeled {
+  gap: 6px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
 .icon-button:hover:not([aria-disabled="true"]) {
   background: var(--bg-hover);
 }

@@ -74,7 +74,7 @@ for (const host of SETTINGS_HOSTS) {
     await expect(view.mappingRows.getByRole('button')).toHaveCount(3);
     await expect(view.pencils).toHaveCount(3);
     for (const name of ['mail', 'cal', 'last']) await expect(view.pencil(name)).toBeVisible();
-    await expect(view.unreadableRows.getByRole('button')).toHaveText(['Fix in text']);
+    await expect(view.unreadableRows.getByRole('button')).toHaveText(['Fix line 6 in text']);
     await expect(view.empty).toHaveCount(0);
     await expect(nav(page, 'List')).toHaveAttribute('aria-current', 'page');
     await check();
@@ -186,13 +186,13 @@ for (const host of SETTINGS_HOSTS) {
     await check();
   });
 
-  test(`in the ${host}, an empty document lists nothing and says so, with Add mapping in the header and the focus left on List`, async ({ extension, site }) => {
+  test(`in the ${host}, an empty document lists nothing and says so, with Add mapping in the header and inline`, async ({ extension, site }) => {
     const { page, view, check } = await listIn(host, extension, site, '');
     await nav(page, 'List').focus();
     await expect(view.empty).toBeVisible();
     await expect(view.list).toHaveCount(0);
     await expect(view.addMapping).toBeVisible();
-    await expect(page.locator('.list-view').getByRole('button')).toHaveCount(0);
+    await expect(page.locator('.list-view').getByRole('button')).toHaveText(['Add mapping']);
     await expect(nav(page, 'List')).toBeFocused();
     await check();
   });

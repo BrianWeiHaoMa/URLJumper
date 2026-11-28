@@ -1,26 +1,41 @@
-/* The full settings page's layout: a column of readable width with the page's title and the list of views
-   above the view shown, the view's own controls at the list's end, drawn as icons (src/icons.css). Every color
-   is a token of src/theme.css. */
+/* The full settings page's layout: List and Text widen to 960px while Preferences prose stays at 640px,
+   under a sticky header with scroll-focus clearance and labeled view controls. Every color is a token of src/theme.css. */
+html:has(.options-header) {
+  scroll-padding-top: 120px;
+}
+
 .options-page {
   box-sizing: border-box;
-  max-width: 640px;
+  max-width: 960px;
   margin: 0 auto;
-  padding: 24px 16px 40px;
+  padding: 0 16px 40px;
   font-size: 14px;
   line-height: 20px;
 }
 
 .options-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding-bottom: 12px;
+  padding: 24px 0 12px;
   margin-bottom: 16px;
+  background: var(--bg-page);
   border-bottom: 1px solid var(--line-separator);
+}
+
+/* On very short viewports where a sticky header would consume the viewport, let it scroll away so focused rows stay visible (G32). */
+@media (max-height: 260px) {
+  .options-header {
+    position: static;
+  }
 }
 
 .options-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -39,6 +54,12 @@
   font-size: 20px;
   line-height: 28px;
   font-weight: 600;
+}
+
+/* Keep Preferences prose at a readable line measure while List and Text use the wider page column. */
+.options-view .preferences {
+  box-sizing: border-box;
+  max-width: 640px;
 }
 
 /* The Text view's text area, with the page's room: taller than in the popup, and the user may make it taller. */

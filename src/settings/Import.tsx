@@ -24,12 +24,14 @@ export interface ImportedText {
 interface ImportProps {
   /** The host's place for the view's controls in its header; none until it is drawn, and the control with it. */
   header: HTMLElement | null | undefined;
+  /** Whether to show a visible label beside the icon (full settings page). */
+  showLabel?: boolean;
   /** Shows the Text view afresh with the file's text as its draft; resolves with why it did not, or null. */
   onImport(imported: ImportedText): Promise<string | null>;
   onFocusChange(focused: boolean): void;
 }
 
-export function Import({ header, onImport, onFocusChange }: ImportProps) {
+export function Import({ header, showLabel = false, onImport, onFocusChange }: ImportProps) {
   const [message, setMessage] = useState<string | null>(null);
 
   // The chooser is a file input made for each activation and never put in the page, as Export's anchor is.
@@ -54,7 +56,7 @@ export function Import({ header, onImport, onFocusChange }: ImportProps) {
         createPortal(
           <button
             type="button"
-            className="icon-button text-view-import"
+            className={showLabel ? 'icon-button icon-button-labeled text-view-import' : 'icon-button text-view-import'}
             aria-label="Import…"
             title="Import a text file to edit, stored when you save"
             onClick={pick}
@@ -65,6 +67,7 @@ export function Import({ header, onImport, onFocusChange }: ImportProps) {
               <path d="M2.5 10v3.5h11V10" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
               <path d="M8 2.5v7.5M5 7l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
+            {showLabel && <span className="icon-button-label">Import…</span>}
           </button>,
           header,
         )}

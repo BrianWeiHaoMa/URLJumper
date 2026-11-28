@@ -12,30 +12,21 @@
 // only through the editor's, the form's, and Undo's requests (R1), and nothing in it opens a URL (G4, R4). What
 // differs by host comes in as `showTextView`, how the Text view is shown, `headerControls`, the header's place
 // for *Add mapping*, and `openerTab`, which the form's and the editor's *Copy tab URL* copy in the popup alone.
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type RefObject } from 'react';
 import type { Anchor } from '../document/anchor';
-import { Confirmation, useConfirmationLifetime, useUndo } from '../line-changes/Confirmation';
+import { useConfirmationLifetime, useUndo } from '../line-changes/Confirmation';
 import { lineMoved, offersUndo, type Confirmed, type Outcome } from '../line-changes/outcomes';
-import { Pencil } from '../line-changes/Pencil';
-import { RowEditor } from '../line-changes/RowEditor';
 import { chromeMessage } from '../requests';
 import { readMappings } from '../stored-document';
 import { AddMapping } from './AddMapping';
-import { CopyTabUrl } from './CopyTabUrl';
-import { confirmationPlace, editorPlace, listEntries, listItems, whatEnterDoes, type ListEntry, type ListItem, type MappingItem, type Place, type RowControl } from './list-view';
+import { ListLines, type FocusedRow, type ListActions, type OpenEditor } from './list-rows';
+import { confirmationPlace, editorPlace, listEntries, listItems, numberColumnDigits, whatEnterDoes, type ListEntry, type ListItem, type Place, type RowControl } from './list-view';
 import type { SettingsViewProps } from './settings-view';
-import { errorText } from './TextErrors';
 import './settings.css';
 import './list-view.css';
 
 /** Where a confirmation stands before there has been one. */
 const TOP: Place = { kind: 'before', line: 1 };
-
-/** The open editor: which opening it is, so each opening is a fresh editor, and the line as this view's read held it. */
-interface OpenEditor {
-  opened: number;
-  anchor: Anchor;
-}
 
 /**
  * Where the focus goes once the next change is drawn: the confirmation's Undo, or the control of a line's row;
@@ -47,11 +38,11 @@ interface FocusRequest {
   meanwhile?: Element;
 }
 
-/** A row's control with the focus, by the row's key, its line as it was then: lines above it may come and go since. */
-type FocusedRow = RowControl & { key: string };
-
-export function ListView({ sayWhatEnterDoes, showTextView, headerControls, openerTab }: SettingsViewProps) {
+export function ListView({ sayWhatEnterDoes, showTextView, headerControls, headerLabels, focusFirstOnReady, openerTab }: SettingsViewProps) {
   const root = useRef<HTMLDivElement>(null);
+  const inlineAddButton = useRef<HTMLButtonElement>(null);
+  const addOrigin = useRef<'header' | 'inline'>('header');
+  const returnToInline = useRef(false);
   const { stored, unread } = useStoredDocument();
   const [editor, setEditor] = useState<OpenEditor | null>(null);
   // Whether *Add mapping*'s Name form is open; an editor and the form are never open together.
@@ -66,6 +57,7 @@ export function ListView({ sayWhatEnterDoes, showTextView, headerControls, opene
   const own = useRef<HTMLDivElement>(null);
 
   const items = useMemo(() => (stored === undefined ? [] : listItems(stored)), [stored]);
+  const numberDigits = useMemo(() => numberColumnDigits(items), [items]);
   const place = useMemo(() => (editor === null || stored === undefined ? null : editorPlace(stored, editor.anchor)), [editor, stored]);
   const entries = useMemo(
     () => listEntries(items, editor === null || place === null ? null : { key: `editor ${editor.opened}`, place }, confirmed === null ? null : confirmedAt),
@@ -73,6 +65,7 @@ export function ListView({ sayWhatEnterDoes, showTextView, headerControls, opene
   );
   const focus = useFocusKeeping(root, own, entries, confirmed, () => setFocused(null));
   const revealMove = useMoveRevealing(own, place);
+  useInitialPopupFocus(root, focusFirstOnReady === true, stored !== undefined);
 
   const endConfirmation = useCallback((id: number) => setConfirmed((shown) => (shown?.id === id ? null : shown)), []);
   useConfirmationLifetime(confirmed, endConfirmation, own);
@@ -134,10 +127,16 @@ export function ListView({ sayWhatEnterDoes, showTextView, headerControls, opene
       setEditor(null);
     },
     add: () => {
-      if (!waiting) openForm();
+      if (!waiting) {
+        addOrigin.current = 'header';
+        openForm();
+      }
     },
-    // Cancel: the form gives the focus back to *Add mapping*.
-    closeForm: () => setAdding(false),
+    // Cancel: the form gives the focus back to whichever *Add mapping* control opened it.
+    closeForm: () => {
+      if (addOrigin.current === 'inline') returnToInline.current = true;
+      setAdding(false);
+    },
     addFocus: setFocused,
     copyFocus: (on) => setFocused(on ? 'copy' : null),
     editorSays: setEditorSays,
@@ -155,11 +154,20 @@ export function ListView({ sayWhatEnterDoes, showTextView, headerControls, opene
   const enter = whatEnterDoes(focusedNow, { confirmed, undoing, waiting, adding, editorSays: editor === null && !adding ? null : editorSays });
   useEffect(() => sayWhatEnterDoes?.(enter), [enter, sayWhatEnterDoes]);
 
+  // When Add mapping opened from the empty-state inline button is cancelled, restore focus after the button remounts.
+  useLayoutEffect(() => {
+    if (adding || !returnToInline.current) return;
+    returnToInline.current = false;
+    (inlineAddButton.current ?? headerControls?.querySelector<HTMLElement>('.list-add'))?.focus();
+  }, [adding, headerControls]);
+
   const addMapping = stored !== undefined && (
     <AddMapping
       document={stored}
       open={adding}
       header={headerControls}
+      showLabel={headerLabels}
+      restoreFocusOnCancel={addOrigin.current !== 'inline'}
       openerTab={openerTab}
       waiting={waiting}
       onOpen={actions.add}
@@ -173,6 +181,8 @@ export function ListView({ sayWhatEnterDoes, showTextView, headerControls, opene
     />
   );
 
+  const noMappings = stored !== undefined && !items.some((item) => item.kind === 'mapping');
+
   return (
     <div className="list-view" ref={root} {...focus.watch}>
       {unread !== null && (
@@ -182,10 +192,32 @@ export function ListView({ sayWhatEnterDoes, showTextView, headerControls, opene
       )}
       {/* At the top, below the header whose plus opens it. */}
       {addMapping}
-      {stored !== undefined && !items.some((item) => item.kind === 'mapping') && <p className="settings-text">The document has no mappings.</p>}
+      {noMappings && (
+        <div className="list-empty">
+          <p className="settings-text">The document has no mappings.</p>
+          {!adding && (
+            <button
+              ref={inlineAddButton}
+              type="button"
+              className="settings-button settings-button-primary list-empty-add"
+              aria-disabled={waiting}
+              onClick={() => {
+                if (waiting) return;
+                addOrigin.current = 'inline';
+                openForm();
+              }}
+              onFocus={() => actions.addFocus('add')}
+              onBlur={() => actions.addFocus(null)}
+            >
+              Add mapping
+            </button>
+          )}
+        </div>
+      )}
       {entries.length > 0 && (
         <ListLines
           entries={entries}
+          numberDigits={numberDigits}
           stored={stored ?? ''}
           editor={editor}
           offersTabUrl={openerTab !== undefined}
@@ -278,7 +310,7 @@ function useFocusKeeping(root: RefObject<HTMLElement | null>, own: RefObject<HTM
       target.focus();
     }
     // Its Undo in view after the change, beside the row that has the focus (G15).
-    if (due && asked.meanwhile === undefined) own.current?.scrollIntoView({ block: 'nearest' });
+    if (due) own.current?.scrollIntoView({ block: 'nearest' });
   }, [entries, confirmed]);
   return {
     line,
@@ -309,24 +341,24 @@ function useMoveRevealing(own: RefObject<HTMLElement | null>, place: Place | nul
   };
 }
 
-/** What the list's rows, editor, confirmation, and *Add mapping* call. */
-interface ListActions {
-  edit(item: MappingItem): void;
-  fix(line: number): void;
-  focusRow(control: FocusedRow | null): void;
-  stored(outcome: Outcome): void;
-  editInstead(anchor: Anchor): void;
-  closeEditor(): void;
-  add(): void;
-  closeForm(): void;
-  addFocus(on: 'add' | 'copy' | null): void;
-  /** Called with true as the editor's *Copy tab URL* gains the focus and with false as it loses it. */
-  copyFocus(on: boolean): void;
-  editorSays(text: string): void;
-  busy(busy: boolean): void;
-  typed(): void;
-  undo(): void;
-  undoFocus(on: boolean): void;
+/**
+ * One-shot popup focus handoff (G32): when the List view's initial async storage read resolves in the popup,
+ * moves focus to its first interactive control only if focus is still on the active settings tab or document body,
+ * never stealing focus the user already moved elsewhere or firing again on later redraws.
+ */
+function useInitialPopupFocus(root: RefObject<HTMLElement | null>, enabled: boolean, ready: boolean) {
+  const done = useRef(false);
+  useLayoutEffect(() => {
+    if (!enabled || !ready || done.current) return;
+    done.current = true;
+    const view = root.current;
+    if (view === null) return;
+    const active = document.activeElement;
+    if (active !== document.body && !active?.matches('.settings-nav [aria-current="page"]')) return;
+    const controls = view.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [tabindex]');
+    const first = [...controls].find((control) => control.tabIndex >= 0 && !control.matches(':disabled'));
+    first?.focus();
+  }, [root, enabled, ready]);
 }
 
 /** `actions` as one object that is the same on every render and calls the latest of each, so the list is drawn again only when what it shows changes. */
@@ -354,140 +386,6 @@ function useLatest(actions: ListActions): ListActions {
     [],
   );
 }
-
-interface ListLinesProps {
-  entries: readonly ListEntry[];
-  stored: string;
-  editor: OpenEditor | null;
-  /** Whether the editor offers *Copy tab URL*, in the popup alone, and the opener tab's address it copies, undefined when Chrome granted none: apart, so the list is not drawn again for a new `openerTab` object. */
-  offersTabUrl: boolean;
-  tabUrl: string | undefined;
-  confirmed: Confirmed | null;
-  own: RefObject<HTMLDivElement | null>;
-  undoing: boolean;
-  waiting: boolean;
-  actions: ListActions;
-}
-
-/**
- * The list: every entry an item of one `ul`, never a listbox (G32). Drawn again only when what it shows changes,
- * not as the focus moves or the footer changes, which at ten thousand rows would take a quarter of a second each (T1).
- */
-const ListLines = memo(function ListLines({ entries, stored, editor, offersTabUrl, tabUrl, confirmed, own, undoing, waiting, actions }: ListLinesProps) {
-  const nameField = useRef<HTMLInputElement>(null);
-  return (
-    <ul className="list-lines" aria-label="Document lines">
-      {entries.map((entry) => {
-        switch (entry.kind) {
-          case 'editor':
-            return (
-              <li key={entry.key} className="list-editor" onInput={actions.typed}>
-                <p className="list-editor-heading">Editing line {entry.line}</p>
-                {/* Above the fields, as in the Add mapping form, for a URL to paste over the line's own. */}
-                {offersTabUrl && (
-                  <div className="settings-action list-editor-copy">
-                    <CopyTabUrl url={tabUrl} onFocusChange={actions.copyFocus} />
-                  </div>
-                )}
-                <RowEditor
-                  document={stored}
-                  anchor={editor!.anchor}
-                  start={nameField}
-                  offersMoves
-                  onStored={actions.stored}
-                  onEditInstead={actions.editInstead}
-                  onBack={actions.closeEditor}
-                  sayWhatEnterDoes={actions.editorSays}
-                  onBusy={actions.busy}
-                />
-              </li>
-            );
-          case 'confirmation':
-            return (
-              <li key={entry.key} className="list-confirmation">
-                {/* A character typed on Undo has nowhere to go in this view. */}
-                <Confirmation confirmed={confirmed!} own={own} undoing={undoing} onUndo={actions.undo} onUndoFocus={actions.undoFocus} onTyping={() => {}} />
-              </li>
-            );
-          case 'heading':
-            return <HeadingRow key={entry.key} item={entry} />;
-          case 'mapping':
-            return <MappingRow key={entry.key} item={entry} waiting={waiting} onEdit={actions.edit} onFocus={actions.focusRow} />;
-          case 'unreadable':
-            return <UnreadableRow key={entry.key} item={entry} waiting={waiting} onFix={actions.fix} onFocus={actions.focusRow} />;
-        }
-      })}
-    </ul>
-  );
-});
-
-const HeadingRow = memo(function HeadingRow({ item }: { item: Extract<ListItem, { kind: 'heading' }> }) {
-  return (
-    <li className="list-heading">
-      <h2 className="list-heading-text">{item.name}</h2>
-    </li>
-  );
-});
-
-interface MappingRowProps {
-  item: MappingItem;
-  waiting: boolean;
-  onEdit(item: MappingItem): void;
-  onFocus(control: FocusedRow | null): void;
-}
-
-/** A mapping's row: its line number, name, URL, and note, each cut with an ellipsis from its start when longer than the row (G7), and its pencil. */
-const MappingRow = memo(function MappingRow({ item, waiting, onEdit, onFocus }: MappingRowProps) {
-  const { name, url, note } = item.mapping;
-  return (
-    <li className="list-row" data-line={item.line}>
-      <span className="list-number">{item.line}</span>
-      <span className="list-text">
-        {/* Its own direction, from its first letter, so a right-to-left name is cut at its end, not its start. */}
-        <span className="list-name" dir="auto">
-          {name}
-        </span>
-        <span className="list-url">{url}</span>
-        {note !== null && note !== '' && (
-          <span className="list-note" dir="auto">
-            {note}
-          </span>
-        )}
-      </span>
-      <Pencil name={name} waiting={waiting} onEdit={() => onEdit(item)} onFocusChange={(on) => onFocus(on ? { control: 'pencil', line: item.line, key: item.key } : null)} />
-    </li>
-  );
-});
-
-interface UnreadableRowProps {
-  item: Extract<ListItem, { kind: 'unreadable' }>;
-  waiting: boolean;
-  onFix(line: number): void;
-  onFocus(control: FocusedRow | null): void;
-}
-
-/** A line the extension cannot read (G16): its raw text whole, its spaces and tabs as written, why, and *Fix in text* alone. */
-const UnreadableRow = memo(function UnreadableRow({ item, waiting, onFix, onFocus }: UnreadableRowProps) {
-  return (
-    <li className="list-row unreadable" data-line={item.line}>
-      <span className="list-number">{item.line}</span>
-      <span className="list-text">
-        <span className="list-raw">{item.text}</span>
-        <span className="list-problem">{errorText(item.error)}</span>
-      </span>
-      <button
-        type="button"
-        className="settings-button list-fix"
-        aria-disabled={waiting}
-        onClick={() => onFix(item.line)}
-        onFocus={() => onFocus({ control: 'fix', line: item.line, key: item.key })}
-        onBlur={() => onFocus(null)}
-      >
-        Fix in text
-      </button>
-    </li>
-  );
-});
 
 /** `focused` with its row's line as `items` now list it; null once no row has its key. */
 function lineNow(items: readonly ListItem[], focused: FocusedRow): RowControl | null {

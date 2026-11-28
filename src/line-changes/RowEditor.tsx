@@ -66,7 +66,9 @@ interface Stale {
 }
 
 export function RowEditor({ document: stored, anchor: loaded, copyLink, start, openInText, offersMoves, onStored, onEditInstead, onBack, sayWhatEnterDoes, onBusy }: RowEditorProps) {
-  const problemId = `${useId()}-problem`;
+  const baseId = useId();
+  const problemId = `${baseId}-problem`;
+  const takenId = `${baseId}-taken`;
   const [anchor, setAnchor] = useAnchor(loaded);
   const [fields, setFields] = useState<MappingFields>(() => lineFields(loaded.text));
   const [focused, setFocused] = useState<Control | null>(null);
@@ -157,7 +159,11 @@ export function RowEditor({ document: stored, anchor: loaded, copyLink, start, o
           url: check.problem?.field === 'url',
           note: check.problem?.field === 'note',
         }}
-        describedBy={problemId}
+        describedBy={{
+          name: [check.problem?.field === 'name' ? problemId : null, check.takenBy !== null ? takenId : null].filter(Boolean).join(' ') || undefined,
+          url: check.problem?.field === 'url' ? problemId : undefined,
+          note: check.problem?.field === 'note' ? problemId : undefined,
+        }}
         readOnly={busy !== null}
         waiting={busy !== null}
         nameInput={start}
@@ -167,7 +173,7 @@ export function RowEditor({ document: stored, anchor: loaded, copyLink, start, o
       <p id={problemId} className="form-problem" aria-live="polite">
         {check.problem === null ? '' : fieldProblemText(check.problem, check.line, fields.url)}
       </p>
-      <EditorMessages check={check} stale={stale} said={said} loaded={loaded} busy={busy !== null} actions={actions} />
+      <EditorMessages check={check} takenId={takenId} stale={stale} said={said} loaded={loaded} busy={busy !== null} actions={actions} />
       <EditorButtons anchor={anchor} offersCopy={copyLink !== undefined} offersOpen={openInText !== undefined} moves={moves} saveOff={busy !== null || stale !== null || check.problem !== null || check.takenBy !== null} busy={busy !== null} stale={stale !== null} actions={actions} />
     </form>
   );
@@ -296,6 +302,7 @@ function useStartFocus(start: RefObject<HTMLInputElement | null>, takenLine: num
 
 interface EditorMessagesProps {
   check: SaveCheck;
+  takenId: string;
   stale: Stale | null;
   said: Said | null;
   loaded: Anchor;
@@ -304,12 +311,14 @@ interface EditorMessagesProps {
 }
 
 /** The taken name with its offer to edit that line instead (G8), what became of a stale line with *Edit again* (G13), and what the last action came to. */
-function EditorMessages({ check, stale, said, loaded, busy, actions }: EditorMessagesProps) {
+function EditorMessages({ check, takenId, stale, said, loaded, busy, actions }: EditorMessagesProps) {
   return (
     <>
       {check.takenBy !== null && (
         <div className="row-editor-taken">
-          <p className="row-editor-taken-text">{takenNameText(check.takenBy)}</p>
+          <p id={takenId} className="row-editor-taken-text" aria-live="polite">
+            {takenNameText(check.takenBy)}
+          </p>
           <button type="button" className="form-button edit-instead" data-control="edit-instead" aria-disabled={busy} onClick={actions.editInstead}>
             {editInsteadText(check.takenBy)}
           </button>

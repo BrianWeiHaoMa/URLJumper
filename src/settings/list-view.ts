@@ -127,3 +127,27 @@ export function whatEnterDoes(
   if (focused === 'add') return adding ? 'Enter goes to the Name form' : 'Enter opens the Name form for a new mapping';
   return focused.control === 'pencil' ? `Enter edits line ${focused.line}` : `Enter shows the Text view at line ${focused.line}`;
 }
+
+/** Minimum character width for `.list-number` so `.list-text` X-alignment never shifts past line 999 (at least 3 digits). */
+export function numberColumnDigits(items: readonly ListItem[]): number {
+  const maxLine = items.length === 0 ? 1 : items[items.length - 1]!.line;
+  return Math.max(3, String(maxLine).length);
+}
+
+/**
+ * Whether a click on a mapping row should open its inline editor (G4, G21, R4):
+ * false while a write is in flight, when the user dragged to select text, or when the click targeted an inner interactive control.
+ */
+export function shouldOpenRowOnClick({
+  waiting,
+  defaultPrevented,
+  interactiveTarget,
+  selectionCollapsed,
+}: {
+  waiting: boolean;
+  defaultPrevented: boolean;
+  interactiveTarget: boolean;
+  selectionCollapsed: boolean;
+}): boolean {
+  return !waiting && !defaultPrevented && !interactiveTarget && selectionCollapsed;
+}

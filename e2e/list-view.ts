@@ -26,7 +26,7 @@ export function listView(page: Page) {
     pencils: list.locator('.list-row').getByRole('button', { name: /^Edit "/s }),
     /** The pencil of the mapping named `name`. */
     pencil: (name: string) => list.getByRole('button', { name: `Edit "${name}"`, exact: true }),
-    fixInText: list.getByRole('button', { name: 'Fix in text', exact: true }),
+    fixInText: list.getByRole('button', { name: /^Fix line \d+ in text$/ }),
     /** *Add mapping*: the plus in the host's header, the popup's settings bar or the options page's. */
     addMapping: page.locator('header.settings-bar, header.options-header').getByRole('button', { name: 'Add mapping', exact: true }),
     /** The Add mapping section, at the top of the view. */

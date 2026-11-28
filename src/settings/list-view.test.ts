@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Outcome } from '../line-changes/outcomes';
-import { confirmationPlace, editorPlace, listEntries, listItems, whatEnterDoes, type ListItem } from './list-view';
+import { confirmationPlace, editorPlace, listEntries, listItems, numberColumnDigits, shouldOpenRowOnClick, whatEnterDoes, type ListItem } from './list-view';
 
 const DOC = [
   '\\ Daily',
@@ -95,4 +95,21 @@ test("the footer names the line of a row's control and Add mapping's form, and s
   expect(whatEnterDoes('undo', { ...none, confirmed, undoing: true })).toBe('Undoing · Enter does nothing until it is stored');
   expect(whatEnterDoes(null, { ...none, editorSays: 'Enter saves line 3' })).toBe('Enter saves line 3');
   expect(whatEnterDoes(null, none)).toBe('Enter does nothing');
+});
+
+test('numberColumnDigits scales from at least 3 digits to the document max line number', () => {
+  expect(numberColumnDigits([])).toBe(3);
+  expect(numberColumnDigits(listItems(DOC))).toBe(3);
+  const nineHundredNinetyNine = Array.from({ length: 999 }, (_, i) => `m${i} https://e.example/${i}`).join('\n');
+  expect(numberColumnDigits(listItems(nineHundredNinetyNine))).toBe(3);
+  const oneThousand = `${nineHundredNinetyNine}\nm1000 https://e.example/1000`;
+  expect(numberColumnDigits(listItems(oneThousand))).toBe(4);
+});
+
+test('shouldOpenRowOnClick requires non-waiting, non-prevented, non-interactive target, and collapsed selection', () => {
+  expect(shouldOpenRowOnClick({ waiting: false, defaultPrevented: false, interactiveTarget: false, selectionCollapsed: true })).toBe(true);
+  expect(shouldOpenRowOnClick({ waiting: true, defaultPrevented: false, interactiveTarget: false, selectionCollapsed: true })).toBe(false);
+  expect(shouldOpenRowOnClick({ waiting: false, defaultPrevented: true, interactiveTarget: false, selectionCollapsed: true })).toBe(false);
+  expect(shouldOpenRowOnClick({ waiting: false, defaultPrevented: false, interactiveTarget: true, selectionCollapsed: true })).toBe(false);
+  expect(shouldOpenRowOnClick({ waiting: false, defaultPrevented: false, interactiveTarget: false, selectionCollapsed: false })).toBe(false);
 });

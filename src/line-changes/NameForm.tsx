@@ -11,7 +11,7 @@
 // gone, where a failure could not be said (G21). It never reads storage or draws its host's frame: the host
 // gives it the document as last read and the name field's ref, where the notice of what is new leads (G25), is
 // told while Save awaits its reply, and shows what it says Enter does in its footer (L2).
-import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { readDocument, type Mapping } from '../document/grammar';
 import { insertionPoint, insertMapping, type InsertResult } from '../document/insertion';
 import { mappingOfPage } from '../document/page-mapping';
@@ -91,7 +91,8 @@ export function NameForm({
   // The heading as named when chosen, found again by that identity at every read, never by its position (G9).
   const [heading, setHeading] = useState<HeadingIdentity | null>(null);
   // Why the last save stored nothing, until a value changes.
-  const [refusal, setRefusal] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<{ text: string; field?: FieldName } | null>(null);
+  const problemBaseId = useId();
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
   const saveButton = useRef<HTMLButtonElement>(null);
@@ -125,7 +126,25 @@ export function NameForm({
   const nameProblemVisible = problems.name !== null && !namePristineEmpty ? problems.name : null;
   const urlProblemVisible = problems.url !== null && !urlPristineEmpty ? problems.url : null;
   const visibleProblems = [nameProblemVisible, urlProblemVisible, problems.note].filter((problem): problem is FieldProblem => problem !== null);
-  const shownProblem = result.kind === 'applied' ? null : problemText(visibleProblems, point.after + 1, url, takenBy, result.kind === 'name-taken' ? result.line : null) || null;
+  const nextLine = point.after + 1;
+  const problemParts = useMemo(
+    () =>
+      result.kind === 'applied'
+        ? []
+        : problemPartsFor(problemBaseId, { name: nameProblemVisible, url: urlProblemVisible, note: problems.note }, nextLine, url, takenBy, result.kind === 'name-taken' ? result.line : null),
+    [result, problemBaseId, nameProblemVisible, urlProblemVisible, problems.note, nextLine, url, takenBy],
+  );
+  const refusalId = `${problemBaseId}-refusal`;
+  const describedBy: Partial<Record<FieldName, string>> =
+    refusal !== null
+      ? refusal.field !== undefined
+        ? { [refusal.field]: refusalId }
+        : {}
+      : {
+          name: problemParts.filter((part) => part.field === 'name').map((part) => part.id).join(' ') || undefined,
+          url: problemParts.find((part) => part.field === 'url')?.id,
+          note: problemParts.find((part) => part.field === 'note')?.id,
+        };
 
   const save = async () => {
     if (inFlight.current) return;
@@ -146,7 +165,10 @@ export function NameForm({
     }
     inFlight.current = false;
     setSaving(false);
-    setRefusal(refusalText(reply, point.after + 1, url));
+    setRefusal({
+      text: refusalText(reply, point.after + 1, url),
+      field: reply.kind === 'name-taken' ? 'name' : reply.kind === 'invalid' ? reply.field : undefined,
+    });
   };
   // Leaving for the editor waits for Save's reply, which would otherwise close the editor opened meanwhile;
   // leaving the form waits for it too, so a refusal is said where the values still are (G21).
@@ -258,11 +280,11 @@ export function NameForm({
       <MappingFieldsGroup
         values={{ name, url, note }}
         invalid={{
-          name: takenBy !== null || result.kind === 'name-taken' || nameProblemVisible !== null,
-          url: urlProblemVisible !== null,
-          note: problems.note !== null,
+          name: takenBy !== null || result.kind === 'name-taken' || nameProblemVisible !== null || refusal?.field === 'name',
+          url: urlProblemVisible !== null || refusal?.field === 'url',
+          note: problems.note !== null || refusal?.field === 'note',
         }}
-        describedBy="name-form-problem"
+        describedBy={describedBy}
         // Read-only, not disabled, while Save awaits its reply: the line stored is the line previewed, and the field
         // keeps its name and the focus (G9, G32).
         readOnly={saving}
@@ -303,7 +325,16 @@ export function NameForm({
         )}
       </div>
       <p id="name-form-problem" className="form-problem" aria-live="polite">
-        {refusal ?? shownProblem ?? ''}
+        {refusal !== null ? (
+          <span id={refusalId}>{refusal.text}</span>
+        ) : (
+          problemParts.map((part, index) => (
+            <Fragment key={part.id}>
+              {index > 0 ? ' ' : null}
+              <span id={part.id}>{part.text}</span>
+            </Fragment>
+          ))
+        )}
       </p>
       {takenBy !== null && (
         <button type="button" className="form-button edit-instead" aria-disabled={saving} onClick={() => edit(takenBy.line)} onFocus={() => setFocusedOn('edit-instead')} onBlur={() => setFocusedOn((current) => (current === 'edit-instead' ? null : current))}>
@@ -359,13 +390,24 @@ function describeWhere(result: InsertResult, point: { after: number; headingMiss
 }
 
 /**
- * Why Save is blocked (L2): every visible value problem, each naming the line the mapping would be, and the line
- * that has a taken name, together (G8). Pristine empty required fields are omitted before reaching here.
+ * Why Save is blocked (L2, G8, G32): per-field problem spans with distinct IDs so each invalid field's
+ * `aria-describedby` names only its own active error(s) while `#name-form-problem` renders them together.
  */
-function problemText(problems: readonly FieldProblem[], line: number, url: string, takenBy: Mapping | null, takenLine: number | null): string {
-  const fields = problems.map((problem) => fieldProblemText(problem, line, url));
+function problemPartsFor(
+  baseId: string,
+  problems: Record<FieldName, FieldProblem | null>,
+  line: number,
+  url: string,
+  takenBy: Mapping | null,
+  takenLine: number | null,
+): { id: string; field: FieldName; text: string }[] {
+  const parts: { id: string; field: FieldName; text: string }[] = [];
+  if (problems.name !== null) parts.push({ id: `${baseId}-name`, field: 'name', text: fieldProblemText(problems.name, line, url) });
+  if (problems.url !== null) parts.push({ id: `${baseId}-url`, field: 'url', text: fieldProblemText(problems.url, line, url) });
+  if (problems.note !== null) parts.push({ id: `${baseId}-note`, field: 'note', text: fieldProblemText(problems.note, line, url) });
   const taken = takenBy !== null ? takenNameText(takenBy) : takenLine !== null ? `Line ${takenLine} already has this name.` : '';
-  return [...fields, taken].filter((text) => text !== '').join(' ');
+  if (taken !== '') parts.push({ id: `${baseId}-taken`, field: 'name', text: taken });
+  return parts;
 }
 
 /** Section labels: comment text, with `(line N)` appended only when another heading shares the same text (P2). */

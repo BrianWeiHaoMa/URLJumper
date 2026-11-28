@@ -163,11 +163,11 @@ for (const host of SETTINGS_HOSTS) {
     await expect(form.name).toHaveValue('');
   });
 
-  test(`in the ${host}, an empty document says it has no mappings and offers Add mapping alone; its Save stores the one line, listed as line 1`, async ({ extension, site }) => {
+  test(`in the ${host}, an empty document says it has no mappings and offers Add mapping; its Save stores the one line, listed as line 1`, async ({ extension, site }) => {
     const { page, view, check } = await listViewIn(host, extension, site, { mappings: '' });
     await expect(view.empty).toBeVisible();
     await expect(view.addMapping).toBeVisible();
-    await expect(page.locator('.list-view').getByRole('button')).toHaveCount(0);
+    await expect(page.locator('.list-view').getByRole('button')).toHaveText(['Add mapping']);
     await check();
     await view.addMapping.click();
     const form = nameForm(page);
@@ -387,11 +387,11 @@ for (const host of SETTINGS_HOSTS) {
       expect(await header.getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label') ?? button.textContent))).toEqual(
         host === 'popup' ? ['Back', ...views, 'Add mapping', 'Open in tab'] : [...views, 'Add mapping'],
       );
-      await expect(view.addMapping).toHaveClass('icon-button list-add');
+      await expect(view.addMapping).toHaveClass(host === 'popup' ? 'icon-button list-add' : 'icon-button icon-button-labeled list-add');
       await expect(view.addMapping).toHaveAttribute('title', 'Add mapping');
-      await expect(view.addMapping).toHaveText('');
+      await expect(view.addMapping).toHaveText(host === 'popup' ? '' : 'Add mapping');
       await expect(view.addMapping.locator('svg')).toHaveCount(1);
-      await expect(page.locator('.list-view').getByRole('button', { name: 'Add mapping', exact: true })).toHaveCount(0);
+      await expect(page.locator('.list-view').getByRole('button', { name: 'Add mapping', exact: true })).toHaveCount(document === 'empty' ? 1 : 0);
       // At the top right: after the views, and in the popup before Open in tab alone; on the options page at the bar's end.
       const plus = (await view.addMapping.boundingBox())!;
       const nav = (await header.locator('.settings-nav').boundingBox())!;

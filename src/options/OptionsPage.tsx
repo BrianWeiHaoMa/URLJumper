@@ -48,6 +48,25 @@ export function OptionsPage() {
   }, []);
   // Where in the header the view shown puts its own controls, once drawn.
   const [viewControls, setViewControls] = useState<HTMLElement | null>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  // Keep keyboard focus and scrollIntoView visibly below the sticky header, even if the header wraps on narrow viewports (G32).
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    if (header === null) return;
+    const syncClearance = () => {
+      const sticky = getComputedStyle(header).position === 'sticky';
+      document.documentElement.style.scrollPaddingTop = sticky ? `${Math.ceil(header.getBoundingClientRect().height) + 12}px` : '';
+    };
+    syncClearance();
+    const observer = new ResizeObserver(syncClearance);
+    observer.observe(header);
+    window.addEventListener('resize', syncClearance);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', syncClearance);
+      document.documentElement.style.scrollPaddingTop = '';
+    };
+  }, []);
   // What the view shown asks before another is shown in its place, as it registered it (G19).
   const switchGuard = useRef<SwitchGuard | null>(null);
   const guardSwitch = useCallback((guard: SwitchGuard | null) => {
@@ -122,7 +141,7 @@ export function OptionsPage() {
 
   return (
     <main className="options-page">
-      <header className="options-header">
+      <header className="options-header" ref={headerRef}>
         <h1 className="options-title">URLJumper settings</h1>
         <div className="options-bar">
           <SettingsNav views={SETTINGS_VIEWS} shown={shown} onShow={show} />
@@ -132,6 +151,7 @@ export function OptionsPage() {
       <section className="options-view" aria-label={shown.title}>
         <View
           headerControls={viewControls}
+          headerLabels
           caretLine={caretLine}
           transferDraft={transferDraft}
           warnOnUnload

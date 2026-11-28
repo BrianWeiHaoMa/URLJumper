@@ -17,6 +17,8 @@ export const EXPORT_FILE_NAME = 'URLJumperMappings.txt';
 interface ExportProps {
   /** The host's place for the view's controls in its header; none until it is drawn, and the control with it. */
   header: HTMLElement | null | undefined;
+  /** Whether to show a visible label beside the icon (full settings page). */
+  showLabel?: boolean;
   /** Reports whether the editor holds unsaved changes against the stored document text just exported. */
   hasUnsavedEdits?: (storedText: string) => boolean;
   /** Whether the editor currently holds unsaved changes; clears the dirty-export notice once clean. */
@@ -24,7 +26,7 @@ interface ExportProps {
   onFocusChange(focused: boolean): void;
 }
 
-export function Export({ header, hasUnsavedEdits, dirty, onFocusChange }: ExportProps) {
+export function Export({ header, showLabel = false, hasUnsavedEdits, dirty, onFocusChange }: ExportProps) {
   const [message, setMessage] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // The last download's address, kept until the next one: Chrome reads it after the click has returned.
@@ -60,7 +62,7 @@ export function Export({ header, hasUnsavedEdits, dirty, onFocusChange }: Export
         createPortal(
           <button
             type="button"
-            className="icon-button text-view-export"
+            className={showLabel ? 'icon-button icon-button-labeled text-view-export' : 'icon-button text-view-export'}
             aria-label="Export…"
             title="Export your stored mappings"
             onClick={() => void exportDocument()}
@@ -71,6 +73,7 @@ export function Export({ header, hasUnsavedEdits, dirty, onFocusChange }: Export
               <path d="M2.5 10v3.5h11V10" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
               <path d="M8 10V2.5M5 5.5l3-3 3 3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
+            {showLabel && <span className="icon-button-label">Export…</span>}
           </button>,
           header,
         )}

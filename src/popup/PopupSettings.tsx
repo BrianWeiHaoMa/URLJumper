@@ -178,6 +178,7 @@ export function PopupSettings({ tabUrl, windowId, tabId, opensOn, registerBefore
             sayWhatEnterDoes={setViewSays}
             openerTab={{ url: tabUrl }}
             headerControls={viewControls}
+            focusFirstOnReady
             caretLine={caretLine}
             showTextView={showTextView}
             guardSwitch={guardSwitch}

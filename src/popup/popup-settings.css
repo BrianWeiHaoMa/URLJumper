@@ -39,6 +39,22 @@
   display: contents;
 }
 
+/* Visual divider separating view actions from Open in tab without inserting a DOM sibling between them. */
+.settings-bar .open-in-tab {
+  position: relative;
+  margin-left: 5px;
+}
+
+.settings-bar .open-in-tab::before {
+  content: '';
+  position: absolute;
+  left: -7px;
+  top: 4px;
+  bottom: 4px;
+  border-left: 1px solid var(--line-separator);
+  pointer-events: none;
+}
+
 /* In the first-run state's header, at its end. */
 .form-header .settings-gear {
   margin-left: auto;
