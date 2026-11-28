@@ -6,7 +6,7 @@ import type { MouseEvent } from 'react';
 import { argumentPieces, fillArgument, isArgumentAlias } from '../document/argument';
 import type { SearchRow } from '../document/search';
 
-const ARGUMENT_HINT = 'Space and text fill %s';
+const ARGUMENT_HINT = 'Space + text → %s';
 
 /** A row that lists a mapping: every row but the Name row. */
 export type MappingRow = Exclude<SearchRow, { group: 'name' }>;
@@ -22,15 +22,18 @@ interface RowProps {
   /** How many rows the whole list holds. */
   count: number;
   selected: boolean;
+  /** Whether the pointer is over this row's overlay pencil. */
+  pencilHovered?: boolean;
   onClick(event: MouseEvent): void;
 }
 
-export function Row({ row, index, count, selected, onClick }: RowProps) {
+export function Row({ row, index, count, selected, pencilHovered = false, onClick }: RowProps) {
+  const classes = row.group === 'name' ? 'row' : pencilHovered ? 'row has-pencil pencil-hovered' : 'row has-pencil';
   return (
     <li
       id={rowId(index)}
       // A mapping row's name leaves room for its pencil, drawn over the row from outside the list (RowPencils.tsx).
-      className={row.group === 'name' ? 'row' : 'row has-pencil'}
+      className={classes}
       role="option"
       // The Name row's words are three boxes, which a screen reader would read with spaces between.
       aria-label={row.group === 'name' ? nameRowLabel(row.name) : undefined}
@@ -49,6 +52,7 @@ export function MappingRowText({ row }: { row: MappingRow }) {
   const name = row.mapping.name;
   // The list holds an argument row only when its URL can be filled.
   const url = row.group === 'argument' ? fillArgument(row.mapping.url, row.argument)! : row.mapping.url;
+  const argument = row.group === 'argument' ? row.argument : undefined;
   const hinted = row.group !== 'argument' && isArgumentAlias(row.mapping.url);
   const address = row.group === 'address';
   return (
@@ -58,11 +62,16 @@ export function MappingRowText({ row }: { row: MappingRow }) {
         <span className="row-name" dir="auto">
           {name}
         </span>
+        {argument !== undefined && (
+          <span className="row-argument" dir="auto">
+            {`→ ${argument}`}
+          </span>
+        )}
+        {hinted && <span className="row-tag">{ARGUMENT_HINT}</span>}
         {address && <span className="row-tag">address match</span>}
       </span>
       <span className="row-line">
         <span className="row-url">{hinted ? marked(url) : url}</span>
-        {hinted && <span className="row-tag">{ARGUMENT_HINT}</span>}
       </span>
     </>
   );

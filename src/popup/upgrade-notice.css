@@ -44,6 +44,10 @@
   background: var(--bg-hover);
 }
 
+.upgrade-notice-close:active {
+  background: var(--bg-active);
+}
+
 /* Why the page did not open, in the notice's place. */
 .upgrade-notice-failure {
   flex: none;

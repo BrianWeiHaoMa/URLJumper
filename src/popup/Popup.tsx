@@ -8,7 +8,7 @@
 // the editor show the notice of what is new (G25). A footer says what Enter does. Everything shown derives
 // from storage, read when the popup opens and again after every change; a mapping opens only through the
 // worker's jump, sent from the popup's Enter handler or a row's click handler (R4), never from anything else.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, type MouseEvent, type WheelEvent as ReactWheelEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type MouseEvent, type WheelEvent as ReactWheelEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { anchorAt } from '../document/anchor';
 import { isEmptyDocument } from '../document/example';
@@ -27,7 +27,7 @@ import { offersUndo, undoFooter } from '../line-changes/outcomes';
 import { ThisPage } from '../line-changes/ThisPage';
 import { FirstRun } from './FirstRun';
 import { outsideWindow, WINDOW_ROWS } from './list-state';
-import { editControlsOf, editedLine, footer, initialState, isEditKey, jumpRequest, MODE_LABEL, notOpened, otherMode, reduce, type Opener, type Stored } from './popup-state';
+import { editControlsOf, editedLine, footer, initialState, isEditKey, jumpRequest, MODE_LABEL, notOpened, otherMode, reduce, shouldPreventEditKey, type Opener, type Stored } from './popup-state';
 import { PopupNameForm } from './PopupNameForm';
 import { PopupRowEditor } from './PopupRowEditor';
 import { PopupSettings, SettingsGear } from './PopupSettings';
@@ -44,6 +44,7 @@ const WHEEL_ROW_PIXELS = 40;
 
 export function Popup() {
   const [state, dispatch] = useReducer(reduce, undefined, initialState);
+  const [hoveredPencil, setHoveredPencil] = useState<string | null>(null);
   const wheel = useRef(0);
   const searchBox = useRef<HTMLInputElement>(null);
   // Sized before the popup fits itself to the viewport, which then measures the search bar as its text grew it (G7).
@@ -138,11 +139,11 @@ export function Popup() {
     if (event.key === 'Escape') window.close();
     else if (state.view.kind !== 'search') return;
     else if (isEditKey(event)) {
-      // Taken from Chrome, which would act on it, whether or not a row can be edited.
-      event.preventDefault();
       const acted = firstRun ? null : selection.actedOn();
       const selected = acted === null ? undefined : state.list.rows[acted];
-      if (selected !== undefined && selected.group !== 'name') openEditor(selected.mapping.line, selected.group === 'argument' ? selected.argument : null);
+      const editable = selected !== undefined && selected.group !== 'name';
+      if (shouldPreventEditKey(editable)) event.preventDefault();
+      if (editable) openEditor(selected.mapping.line, selected.group === 'argument' ? selected.argument : null);
     } else if (!firstRun && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
       // On a button too, which has no use for them: Up and Down move the selection wherever the focus is (G3),
       // not the view, which Chrome would scroll for them on a pencil.
@@ -185,6 +186,10 @@ export function Popup() {
   );
   const { list } = state;
   const shown = list.rows.slice(list.top, list.top + WINDOW_ROWS);
+  const hoveredInShown = hoveredPencil !== null && shown.some((row) => row.group !== 'name' && row.mapping.key === hoveredPencil);
+  useEffect(() => {
+    if (state.view.kind !== 'search' || (hoveredPencil !== null && !hoveredInShown)) setHoveredPencil(null);
+  }, [state.view.kind, hoveredPencil, hoveredInShown]);
 
   // Focus taken away with what held it gives it to the view's first control instead of to nothing (G32): Undo
   // going with its confirmation or for a refusal; a pencil going with its row, as the window moves or another
@@ -269,6 +274,8 @@ export function Popup() {
   const onEditFocus = (key: string | null) => dispatch({ kind: 'focused', focused: key === null ? null : { edit: key } });
   const editKey = typeof state.focused === 'object' && state.focused !== null ? state.focused.edit : undefined;
   const editLine = editKey === undefined ? undefined : editedLine(editKey, shown, thisPage);
+  const selectedRow = selection.shown === null ? undefined : list.rows[selection.shown];
+  const selectedKey = selectedRow !== undefined && selectedRow.group !== 'name' ? selectedRow.mapping.key : null;
   const cue = [above > 0 ? `${above} more above` : '', below > 0 ? `${below} more below` : ''].filter(Boolean).join(' · ');
 
   return (
@@ -296,8 +303,9 @@ export function Popup() {
         />
         <button
           type="button"
-          className="chip"
+          className={state.mode === 'this-tab' ? 'chip this-tab' : 'chip'}
           aria-label={`${MODE_LABEL[state.mode]} mode; activate to switch to ${MODE_LABEL[other]}`}
+          title={`Click to switch to ${MODE_LABEL[other]}, or use Shift+Enter`}
           // A click flips the chip and leaves the typing in the search box.
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => dispatch({ kind: 'flip' })}
@@ -340,11 +348,12 @@ export function Popup() {
                     index={list.top + i}
                     count={list.rows.length}
                     selected={selection.shown === list.top + i}
+                    pencilHovered={row.group !== 'name' && hoveredPencil === row.mapping.key}
                     onClick={(event) => onRowClick(row, event)}
                   />
                 ))}
               </ul>
-              <RowPencils rows={shown} onEdit={openEditor} onFocusChange={onEditFocus} />
+              <RowPencils rows={shown} selectedKey={selectedKey} onEdit={openEditor} onFocusChange={onEditFocus} onHoverChange={setHoveredPencil} />
             </div>
           )}
           {cue !== '' && <p className="cue">{cue}</p>}

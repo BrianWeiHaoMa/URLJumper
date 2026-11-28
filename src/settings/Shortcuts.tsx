@@ -11,14 +11,22 @@ const SHORTCUTS_PAGE = 'chrome://extensions/shortcuts';
 /** F5's commands, in its order. */
 const COMMANDS = ['open-new-tab', 'open-same-tab', 'name-this-page'];
 
+/** In-popup keyboard shortcuts (G5, P1), shown in Preferences and omitted in FirstRun. */
+const IN_POPUP_SHORTCUTS = [
+  { description: 'Edit selected mapping', key: 'Ctrl+E' },
+  { description: 'Open in the other tab mode', key: 'Shift+Enter' },
+] as const;
+
 interface ShortcutsProps {
+  /** Whether to also list the in-popup shortcuts below Chrome's commands (omitted in FirstRun). */
+  showInPopup?: boolean;
   /** Called as the button that opens Chrome's page gains and loses the focus. */
   onFocusChange(focused: boolean): void;
   /** Called with why Chrome's page did not open. */
   onMessage(message: string): void;
 }
 
-export function Shortcuts({ onFocusChange, onMessage }: ShortcutsProps) {
+export function Shortcuts({ showInPopup = false, onFocusChange, onMessage }: ShortcutsProps) {
   const [shortcuts, setShortcuts] = useState<chrome.commands.Command[]>([]);
 
   // The keys Chrome has assigned now, never the suggested ones, which Chrome may have left unassigned (E6).
@@ -55,6 +63,19 @@ export function Shortcuts({ onFocusChange, onMessage }: ShortcutsProps) {
       <button type="button" className="settings-button" onClick={openShortcutsPage} onFocus={() => onFocusChange(true)} onBlur={() => onFocusChange(false)}>
         Change shortcuts in Chrome
       </button>
+      {showInPopup && (
+        <>
+          <h3 className="settings-subheading">In the popup</h3>
+          <dl className="shortcuts in-popup-shortcuts">
+            {IN_POPUP_SHORTCUTS.map((item) => (
+              <div key={item.key} className="in-popup-shortcut">
+                <dt>{item.description}</dt>
+                <dd>{item.key}</dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      )}
     </>
   );
 }

@@ -23,14 +23,32 @@
   cursor: pointer;
 }
 
+.first-run-action:hover:not([aria-disabled="true"]) {
+  background: var(--bg-hover);
+}
+
+.first-run-action:active:not([aria-disabled="true"]) {
+  background: var(--bg-active);
+}
+
 /* The action Enter starts (G30). */
 .first-run-action.name-first {
   font-weight: 600;
   background: var(--bg-selected);
 }
 
+.first-run-action.name-first:hover:not([aria-disabled="true"]) {
+  background: var(--bg-selected-hover);
+}
+
+.first-run-action.name-first:active:not([aria-disabled="true"]) {
+  background: var(--bg-active);
+}
+
 .first-run-action[aria-disabled="true"] {
   color: var(--text-muted);
+  background: transparent;
+  border-color: var(--line-disabled);
   cursor: default;
 }
 

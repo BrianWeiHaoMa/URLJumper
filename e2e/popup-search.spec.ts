@@ -275,7 +275,7 @@ test('an argument alias without an argument shows its %s marked and the hint; th
   const alias = popup.getByRole('option', { name: /^yt / });
   await expect(alias.locator('.row-url')).toHaveText('https://www.youtube.com/results?search_query=%s');
   await expect(alias.locator('mark')).toHaveText('%s');
-  await expect(alias.locator('.row-tag')).toHaveText('Space and text fill %s');
+  await expect(alias.locator('.row-tag')).toHaveText('Space + text → %s');
   await expect(popup.getByRole('option', { name: /^yard / }).locator('.row-tag')).toHaveCount(0);
   await expect(footer(popup)).toHaveText('Enter opens it with %s empty in a new tab · Shift+Enter in this tab');
   await checkFitAndAccessibility(popup);
@@ -285,12 +285,13 @@ test('an argument alias without an argument shows its %s marked and the hint; th
   await expect(popup.getByRole('option')).toHaveCount(1);
   await expect(alias.locator('.row-url')).toHaveText('https://www.youtube.com/results?search_query=%s');
   await expect(alias.locator('mark')).toHaveText('%s');
-  await expect(alias.locator('.row-tag')).toHaveText('Space and text fill %s');
+  await expect(alias.locator('.row-tag')).toHaveText('Space + text → %s');
   await expect(footer(popup)).toHaveText('Enter opens it with %s empty in a new tab · Shift+Enter in this tab');
 
   await popup.keyboard.type(' lo-fi beats');
   await expect(popup.getByRole('option')).toHaveCount(1);
   await expect(popup.getByRole('option').locator('.row-url')).toHaveText('https://www.youtube.com/results?search_query=lo-fi%20beats');
+  await expect(popup.getByRole('option').locator('.row-argument')).toHaveText('→ lo-fi beats');
   await expect(popup.getByRole('option').locator('mark, .row-tag')).toHaveCount(0);
   await expect(footer(popup)).toHaveText('Enter opens it in a new tab · Shift+Enter in this tab');
   await checkFitAndAccessibility(popup);
@@ -301,7 +302,7 @@ test("a row's tag stays whole beside a name or URL long enough to be cut", async
   await extension.seedStorage({ mappings: `q${long}  https://q.example/${long}?q=%s\nother${long}  https://x.example/q${long}\n` });
   const { popup } = await popupOnNewPage(extension, site);
   await popup.keyboard.type('q');
-  await expect(popup.getByRole('option').locator('.row-tag')).toHaveText(['Space and text fill %s', 'address match']);
+  await expect(popup.getByRole('option').locator('.row-tag')).toHaveText(['Space + text → %s', 'address match']);
   const cut = await popup.locator('.row-name, .row-url').evaluateAll((texts) => texts.map((text) => text.scrollWidth > text.clientWidth));
   expect(cut).toEqual([true, true, true, true]);
   await checkFitAndAccessibility(popup);

@@ -17,15 +17,22 @@
   --bg-page: light-dark(#ffffff, #1a1a1f);
   --bg-footer: light-dark(#f6f6f8, #141418);
   --bg-control: light-dark(#f1f1f4, #24242b);
-  --bg-hover: light-dark(#f1f1f4, #24242b);
-  --bg-selected: light-dark(#eceefd, #262a4e);
+  --bg-hover: light-dark(#e5e6ee, #2f303b);
+  --bg-active: light-dark(#d8daea, #3a3b49);
+  --bg-selected: light-dark(#e6e8fc, #282d56);
+  --bg-selected-hover: light-dark(#d9ddfa, #32386b);
+  --bg-this-tab: light-dark(#faeed2, #382e19);
+  --bg-this-tab-hover: light-dark(#f2e0b6, #463a20);
   --bg-argument: light-dark(#fbeaf2, #3a1f2d);
   --bg-alert: light-dark(#fdeceb, #3a1c1b);
   --bg-confirmation: light-dark(#e8f5ea, #1b3022);
   --bg-notice: light-dark(#fdf6e3, #2e2a1c);
 
   --line-separator: light-dark(#e7e7ec, #2d2d35);
-  --line-control: light-dark(#d3d3db, #3c3c46);
+  --line-control: light-dark(#8b8b9a, #6c6c7c);
+  --line-disabled: light-dark(#c6c6d2, #3f3f4c);
+  --line-accent: light-dark(#4b55d1, #8e98ff);
+  --line-this-tab: light-dark(#b07d16, #c99a3a);
 
   --focus: light-dark(#4b55d1, #8e98ff);
 }
@@ -45,9 +52,18 @@ body {
   background: var(--bg-page);
 }
 
-/* Every focused control is drawn focused, however the focus got there (G32). Not :focus-visible, which Chrome
-   does not match where the popup moves the focus after a pointer click, as the gear and Back do. */
-:focus {
+/* Buttons and tabs draw a focus ring when Chrome's :focus-visible matches them (G32); text inputs,
+   listboxes, and scrollable views draw it on :focus so programmatic and on-open focus stays visible. */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+input:focus,
+textarea:focus,
+select:focus,
+[role="listbox"]:focus,
+.view:focus {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }

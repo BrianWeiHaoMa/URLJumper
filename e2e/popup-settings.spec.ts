@@ -154,7 +154,7 @@ test('Enter on a choice stores nothing and leaves settings as they were; Escape 
   await closingPopup(popup, () => popup.keyboard.press('Escape'));
 });
 
-test('after a pointer click on the gear or on Back, the control the popup focuses is drawn focused, in search and in the first run', async ({ extension, site }) => {
+test('after a pointer click on the gear or on Back, listboxes draw focus immediately while buttons wait for keyboard focus (G32)', async ({ extension, site }) => {
   await extension.seedStorage({ mappings: DOC });
   const { popup } = await popupOnNewPage(extension, site);
   await gear(popup).click();
@@ -163,11 +163,17 @@ test('after a pointer click on the gear or on Back, the control the popup focuse
   await expect(order(popup).getByRole('option', { selected: true })).toHaveText('Document order');
   expect(await focusDrawn(popup)).toBe(true);
 
-  // The document emptied meanwhile, the way back by pointer lands on the first run's *Name this page*.
+  // The document emptied meanwhile, the way back by pointer lands on the first run's *Name this page* button,
+  // which draws its focus ring on keyboard focus (:focus-visible) rather than after a pointer click.
   await extension.seedStorage({});
   await back(popup).click();
   await expect(firstRun(popup)).toBeVisible();
-  await expect(popup.getByRole('button', { name: 'Name this page' })).toBeFocused();
+  const namePageButton = popup.getByRole('button', { name: 'Name this page' });
+  await expect(namePageButton).toBeFocused();
+  expect(await focusDrawn(popup)).toBe(false);
+  await popup.keyboard.press('Tab');
+  await popup.keyboard.press('Shift+Tab');
+  await expect(namePageButton).toBeFocused();
   expect(await focusDrawn(popup)).toBe(true);
 
   await gear(popup).click();

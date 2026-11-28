@@ -15,7 +15,17 @@
   cursor: pointer;
 }
 
+.icon-button:hover:not([aria-disabled="true"]) {
+  background: var(--bg-hover);
+}
+
+.icon-button:active:not([aria-disabled="true"]) {
+  background: var(--bg-active);
+}
+
 .icon-button[aria-disabled="true"] {
   color: var(--text-muted);
+  background: transparent;
+  border-color: var(--line-disabled);
   cursor: default;
 }

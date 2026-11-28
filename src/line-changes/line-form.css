@@ -79,12 +79,22 @@
   cursor: pointer;
 }
 
+.form-button:hover:not([aria-disabled="true"]) {
+  background: var(--bg-hover);
+}
+
+.form-button:active:not([aria-disabled="true"]) {
+  background: var(--bg-active);
+}
+
 .form-button.save {
   font-weight: 600;
 }
 
 .form-button[aria-disabled="true"] {
   color: var(--text-muted);
+  background: transparent;
+  border-color: var(--line-disabled);
   cursor: default;
 }
 

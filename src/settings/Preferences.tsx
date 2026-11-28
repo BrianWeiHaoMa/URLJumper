@@ -178,7 +178,7 @@ export function Preferences({ sayWhatEnterDoes }: SettingsViewProps) {
         <h2 className="settings-heading" id="shortcuts-heading">
           Shortcuts
         </h2>
-        <Shortcuts onFocusChange={(on) => setFocused(on ? 'shortcuts' : null)} onMessage={setMessage} />
+        <Shortcuts showInPopup onFocusChange={(on) => setFocused(on ? 'shortcuts' : null)} onMessage={setMessage} />
       </section>
     </div>
   );

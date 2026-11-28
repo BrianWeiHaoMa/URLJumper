@@ -19,6 +19,7 @@ export function SettingsNav({ views, shown, onShow, onFocusView }: SettingsNavPr
           key={view.id}
           type="button"
           className="settings-nav-view"
+          data-label={view.title}
           aria-current={view === shown ? 'page' : undefined}
           onClick={() => onShow(view)}
           onFocus={() => onFocusView?.(view)}

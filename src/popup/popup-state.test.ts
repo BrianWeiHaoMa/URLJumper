@@ -8,9 +8,11 @@ import {
   footer,
   initialState,
   isEditKey,
+  isMacPlatform,
   jumpRequest,
   notOpened,
   reduce,
+  shouldPreventEditKey,
   type Action,
   type Opener,
   type State,
@@ -320,6 +322,17 @@ describe('the key that edits the selected row (P1)', () => {
     expect(isEditKey(key('e', { metaKey: true }))).toBe(false);
     expect(isEditKey(key('e'))).toBe(false);
     expect(isEditKey(key('r', { ctrlKey: true }))).toBe(false);
+  });
+
+  test('on macOS Ctrl+E is prevented only when an editable visible mapping row is selected; elsewhere it is always prevented', () => {
+    expect(isMacPlatform('MacIntel')).toBe(true);
+    expect(isMacPlatform('macOS')).toBe(true);
+    expect(isMacPlatform('Linux x86_64')).toBe(false);
+    expect(isMacPlatform('Win32')).toBe(false);
+    expect(shouldPreventEditKey(true, true)).toBe(true);
+    expect(shouldPreventEditKey(false, true)).toBe(false);
+    expect(shouldPreventEditKey(true, false)).toBe(true);
+    expect(shouldPreventEditKey(false, false)).toBe(true);
   });
 });
 

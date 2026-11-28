@@ -90,7 +90,7 @@ test("Ctrl+E on the argument row edits its alias's line; on the Name row, or wit
   const editor = await editSelectedRow(popup);
   await expect(editor.name).toHaveValue('yt');
   await expect(editor.url).toHaveValue('https://www.youtube.com/results?search_query=%s');
-  await expect(editor.header).toHaveText('ythttps://www.youtube.com/results?search_query=lo-fi%20beats');
+  await expect(editor.header).toHaveText('yt→ lo-fi beatshttps://www.youtube.com/results?search_query=lo-fi%20beats');
   await expect(footer(popup)).toHaveText('Enter saves line 6');
   await checkFitAndAccessibility(popup);
   await editor.cancel.click();

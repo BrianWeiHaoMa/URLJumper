@@ -46,8 +46,18 @@
   cursor: pointer;
 }
 
+.settings-button:hover:not([aria-disabled="true"]) {
+  background: var(--bg-hover);
+}
+
+.settings-button:active:not([aria-disabled="true"]) {
+  background: var(--bg-active);
+}
+
 .settings-button[aria-disabled="true"] {
   color: var(--text-muted);
+  background: transparent;
+  border-color: var(--line-disabled);
   cursor: default;
 }
 
@@ -85,6 +95,8 @@
 }
 
 .choice-option {
+  display: inline-grid;
+  place-items: center;
   padding: 3px 12px;
   border-radius: 4px;
   cursor: pointer;
@@ -97,6 +109,15 @@
 .choice-option[aria-selected="true"] {
   font-weight: 600;
   background: var(--bg-selected);
+}
+
+.choice-option[aria-selected="true"]:hover {
+  background: var(--bg-selected-hover);
+}
+
+.choice-option:active,
+.choice-option[aria-selected="true"]:active {
+  background: var(--bg-active);
 }
 
 .keyword {
@@ -115,7 +136,16 @@
   margin: 0;
 }
 
-.shortcut {
+.settings-subheading {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.shortcut,
+.in-popup-shortcut {
   display: flex;
   justify-content: space-between;
   gap: 12px;
@@ -123,12 +153,15 @@
 }
 
 .shortcut dt,
-.shortcut dd {
+.shortcut dd,
+.in-popup-shortcut dt,
+.in-popup-shortcut dd {
   margin: 0;
   overflow-wrap: anywhere;
 }
 
-.shortcut dd {
+.shortcut dd,
+.in-popup-shortcut dd {
   flex: none;
   font-family: var(--font-mono);
   font-size: 12px;
@@ -143,6 +176,8 @@
 }
 
 .settings-nav-view {
+  display: inline-grid;
+  place-items: center;
   font: inherit;
   color: var(--text-primary);
   background: none;
@@ -152,6 +187,17 @@
   cursor: pointer;
 }
 
+.settings-nav-view::after,
+.choice-option::after {
+  content: attr(data-label);
+  font-weight: 600;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
 .settings-nav-view:hover {
   background: var(--bg-hover);
 }
@@ -159,4 +205,13 @@
 .settings-nav-view[aria-current="page"] {
   font-weight: 600;
   background: var(--bg-selected);
+}
+
+.settings-nav-view[aria-current="page"]:hover {
+  background: var(--bg-selected-hover);
+}
+
+.settings-nav-view:active,
+.settings-nav-view[aria-current="page"]:active {
+  background: var(--bg-active);
 }

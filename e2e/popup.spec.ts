@@ -39,7 +39,7 @@ test('the titled Name this page plus stays between the chip and the titled gear 
   expect(await header.locator(':scope > *').evaluateAll((controls) => controls.map((control) => control.className))).toEqual([
     'search-box', 'chip', 'icon-button name-page', 'icon-button settings-gear',
   ]);
-  for (const [button, title] of [[plus, 'Name this page'], [gear, 'Settings'], [rowPencils(popup).first(), 'Edit']] as const) {
+  for (const [button, title] of [[plus, 'Name this page'], [gear, 'Settings'], [rowPencils(popup).first(), 'Edit (Ctrl+E)']] as const) {
     await button.hover();
     await expect(button).toHaveAttribute('title', title);
     await expect(button.locator('svg')).toBeVisible();

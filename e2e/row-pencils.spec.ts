@@ -113,8 +113,8 @@ test('the Name row has no pencil; address matches and the argument row each have
   await expect(popup.getByRole('option')).toHaveCount(1);
   expect(await pencilNames(popup)).toEqual(['Edit "yt"']);
   await rowPencils(popup).click();
-  // Opened from the argument row, the editor copies its filled URL (G31).
-  await expect(rowEditor(popup).header).toHaveText('ythttps://www.youtube.com/results?search_query=lo-fi%20beats');
+  // Opened from the argument row, the editor shows its argument pill and copies its filled URL (G31).
+  await expect(rowEditor(popup).header).toHaveText('yt→ lo-fi beatshttps://www.youtube.com/results?search_query=lo-fi%20beats');
 });
 
 test('Tab from the search box reaches the chip, Name this page, the gear, then the pencils in row order; Enter and Space on the second open its row, not the selected one', async ({ extension, site }) => {

@@ -71,6 +71,14 @@
   overflow-wrap: anywhere;
 }
 
+.text-error:hover {
+  background: var(--bg-hover);
+}
+
+.text-error:active {
+  background: var(--bg-active);
+}
+
 /* The offer: each part changed in both, its two versions drawn as buttons whose lines wrap, so a long line is
    never cut off (G7), and the chosen one marked. */
 .merge-offer {
@@ -113,6 +121,15 @@
 
 .merge-version[aria-pressed="true"] {
   background: var(--bg-selected);
+}
+
+.merge-version[aria-pressed="true"]:hover {
+  background: var(--bg-selected-hover);
+}
+
+.merge-version:active,
+.merge-version[aria-pressed="true"]:active {
+  background: var(--bg-active);
 }
 
 .merge-version[aria-pressed="true"] .merge-version-label {

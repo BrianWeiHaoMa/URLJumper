@@ -57,6 +57,28 @@
   cursor: pointer;
 }
 
+.chip:hover {
+  background: var(--bg-hover);
+}
+
+.chip:active {
+  background: var(--bg-active);
+}
+
+.chip.this-tab {
+  font-weight: 600;
+  background: var(--bg-this-tab);
+  border-color: var(--line-this-tab);
+}
+
+.chip.this-tab:hover {
+  background: var(--bg-this-tab-hover);
+}
+
+.chip.this-tab:active {
+  background: var(--bg-active);
+}
+
 /* The header of a view without the search bar, the Name form or the first-run state: its title alone. */
 .form-header {
   flex: none;
@@ -117,17 +139,29 @@
   flex-direction: column;
   justify-content: center;
   gap: 2px;
-  padding: 4px 8px;
+  padding: 4px 8px 4px 10px;
   border-radius: 6px;
   cursor: pointer;
 }
 
-.row:hover {
+.row:hover,
+.row.pencil-hovered {
   background: var(--bg-hover);
 }
 
 .row[aria-selected="true"] {
   background: var(--bg-selected);
+  box-shadow: inset 3px 0 0 var(--line-accent);
+}
+
+.row[aria-selected="true"]:hover,
+.row[aria-selected="true"].pencil-hovered {
+  background: var(--bg-selected-hover);
+}
+
+.row:active,
+.row[aria-selected="true"]:active {
+  background: var(--bg-active);
 }
 
 .row-line {
@@ -137,11 +171,12 @@
   min-width: 0;
 }
 
-/* A name or URL longer than the row is shown from its start and cut with an ellipsis; nothing else is cut.
-   Only the inline axis clips (`clip`, unlike `hidden`, leaves the other axis visible), so marks a script
-   stacks above or below the line are drawn whole. */
+/* A name, URL, or argument pill longer than the row is shown from its start and cut with an ellipsis; nothing
+   else is cut. Only the inline axis clips (`clip`, unlike `hidden`, leaves the other axis visible), so marks a
+   script stacks above or below the line are drawn whole. */
 .row-name,
 .row-url,
+.row-argument,
 .name-row-name {
   flex: 0 1 auto;
   min-width: 0;
@@ -154,6 +189,16 @@
 .row-name,
 .name-row-name {
   font-weight: 600;
+}
+
+.row-argument {
+  max-width: 60%;
+  font-size: 12px;
+  line-height: 16px;
+  padding: 0 6px;
+  border-radius: 4px;
+  color: var(--text-argument);
+  background: var(--bg-argument);
 }
 
 .row-url {

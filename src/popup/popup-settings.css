@@ -26,6 +26,14 @@
   cursor: pointer;
 }
 
+.settings-bar-button:hover {
+  background: var(--bg-hover);
+}
+
+.settings-bar-button:active {
+  background: var(--bg-active);
+}
+
 /* The view's controls sit in the header as its own items: an empty place takes no room and adds no gap. */
 .settings-bar-view-controls {
   display: contents;

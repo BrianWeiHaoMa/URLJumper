@@ -33,3 +33,18 @@
   padding: 2px 10px;
   cursor: pointer;
 }
+
+.undo:hover:not([aria-disabled="true"]) {
+  background: var(--bg-hover);
+}
+
+.undo:active:not([aria-disabled="true"]) {
+  background: var(--bg-active);
+}
+
+.undo[aria-disabled="true"] {
+  color: var(--text-muted);
+  background: transparent;
+  border-color: var(--line-disabled);
+  cursor: default;
+}

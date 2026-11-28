@@ -241,6 +241,20 @@ export function isEditKey(event: KeyboardEvent): boolean {
   return event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && event.key.toLowerCase() === 'e';
 }
 
+/** Whether this platform is macOS, where Chrome leaves Ctrl+E unbound so an input uses it as end-of-line (P1). */
+export function isMacPlatform(platform = typeof navigator === 'undefined' ? '' : navigator.platform): boolean {
+  return /mac/i.test(platform);
+}
+
+/**
+ * Whether Ctrl+E prevents the browser's default action (P1): always when an editable visible mapping row is
+ * selected, and on non-macOS platforms where Chrome binds Ctrl+E; on macOS with no editable row selected, it
+ * passes through so readline end-of-line still works in the search box.
+ */
+export function shouldPreventEditKey(hasEditableSelection: boolean, mac = isMacPlatform()): boolean {
+  return hasEditableSelection || !mac;
+}
+
 export function otherMode(mode: OpenMode): OpenMode {
   return mode === 'new-tab' ? 'this-tab' : 'new-tab';
 }

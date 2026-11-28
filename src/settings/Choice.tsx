@@ -49,6 +49,7 @@ export function Choice<T extends string>({ labelledBy, options, chosen, onChoose
             key={option.value}
             id={optionId(i)}
             className="choice-option"
+            data-label={option.label}
             role="option"
             aria-selected={i === index}
             onClick={() => {

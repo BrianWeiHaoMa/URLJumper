@@ -43,7 +43,7 @@
 }
 
 .section {
-  padding: 4px 8px;
+  padding: 4px 8px 4px 10px;
   border-radius: 4px;
   cursor: pointer;
   overflow-wrap: anywhere;
@@ -55,6 +55,16 @@
 
 .section[aria-selected="true"] {
   background: var(--bg-selected);
+  box-shadow: inset 3px 0 0 var(--line-accent);
+}
+
+.section[aria-selected="true"]:hover {
+  background: var(--bg-selected-hover);
+}
+
+.section:active,
+.section[aria-selected="true"]:active {
+  background: var(--bg-active);
 }
 
 .preview {

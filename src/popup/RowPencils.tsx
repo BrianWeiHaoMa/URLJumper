@@ -10,14 +10,20 @@ import './row-pencils.css';
 interface RowPencilsProps {
   /** The rows of the window, in order. */
   rows: readonly SearchRow[];
+  /** The key of the currently selected visible mapping row, whose editor Ctrl+E opens (P1). */
+  selectedKey: string | null;
   /** Opens the editor of a listed mapping's line, with the argument row's argument, else none. */
   onEdit(line: number, argument: string | null): void;
   /** The key of the mapping whose pencil has the focus, or null when none has. */
   onFocusChange(key: string | null): void;
+  /** The key of the mapping whose pencil is hovered, or null when none is. */
+  onHoverChange?(key: string | null): void;
 }
 
+const EDIT_SHORTCUT = { label: 'Ctrl+E', aria: 'Control+E' } as const;
+
 /** One slot per row of the window, as tall as the row, holding the row's pencil: every row but the Name row has one. */
-export function RowPencils({ rows, onEdit, onFocusChange }: RowPencilsProps) {
+export function RowPencils({ rows, selectedKey, onEdit, onFocusChange, onHoverChange }: RowPencilsProps) {
   return (
     <div className="row-pencils">
       {rows.map((row) =>
@@ -29,8 +35,10 @@ export function RowPencils({ rows, onEdit, onFocusChange }: RowPencilsProps) {
           <div key={row.mapping.key} className="row-pencil-slot">
             <Pencil
               name={row.mapping.name}
+              shortcut={row.mapping.key === selectedKey ? EDIT_SHORTCUT : undefined}
               onEdit={() => onEdit(row.mapping.line, row.group === 'argument' ? row.argument : null)}
               onFocusChange={(focused) => onFocusChange(focused ? row.mapping.key : null)}
+              onHoverChange={onHoverChange ? (hovered) => onHoverChange(hovered ? row.mapping.key : null) : undefined}
             />
           </div>
         ),
