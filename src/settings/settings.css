@@ -68,6 +68,29 @@
   background: var(--bg-active);
 }
 
+.settings-button-primary {
+  font-weight: 600;
+}
+
+.settings-button-primary:not([aria-disabled="true"]) {
+  color: var(--text-on-accent);
+  background: var(--bg-accent);
+  border-color: var(--line-accent);
+}
+
+.settings-button-primary:hover:not([aria-disabled="true"]) {
+  background: var(--bg-accent-hover);
+}
+
+.settings-button-primary:active:not([aria-disabled="true"]) {
+  background: var(--bg-accent-active);
+}
+
+.settings-button-destructive:not([aria-disabled="true"]) {
+  color: var(--text-alert);
+  border-color: var(--line-alert);
+}
+
 .settings-button[aria-disabled="true"] {
   color: var(--text-muted);
   background: transparent;

@@ -96,9 +96,13 @@ test('Reset learned order has the worker remove the usage: the view says so, the
   const { popup } = await settingsInPopup(extension, site);
   const calls = await recordWorkerCalls(extension.worker);
   await reset(popup).focus();
+  await expect(footer(popup)).toHaveText('Enter asks to confirm resetting the learned order');
+  await popup.keyboard.press('Enter');
+  await expect(popup.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
+  await popup.getByRole('button', { name: 'Confirm reset', exact: true }).focus();
   await expect(footer(popup)).toHaveText('Enter removes the learned order');
   await popup.keyboard.press('Enter');
-  await expect(popup.getByRole('status')).toHaveText('Learned order removed: Smart order starts learning again.');
+  await expect(popup.getByRole('status')).toHaveText('Learned order removed.');
   expect(await extension.readStorage()).toEqual({ mappings: DOC, searchOrder: 'smart' });
   expect(await calls()).toEqual([['storage.remove', 'usage']]);
   await expect(chosen(order(popup))).toHaveText('Smart order');
@@ -123,12 +127,13 @@ test('a reset made while a jump awaits the worker runs after it, and no learned 
   const jumped = other.send({ kind: 'jump', name: 'a', url: 'https://a.example/', argument: null, mode: 'new-tab', active: false });
   await popup.waitForTimeout(200);
   await reset(popup).click();
+  await popup.getByRole('button', { name: 'Confirm reset', exact: true }).click();
   await expect(footer(popup)).toHaveText('Resetting · Enter does nothing until it is done');
   await expect(reset(popup)).toHaveAttribute('aria-disabled', 'true');
   await checkFitAndAccessibility(popup);
   expect(await jumped).toEqual({ kind: 'opened' });
-  await expect(popup.getByRole('status')).toHaveText('Learned order removed: Smart order starts learning again.');
-  await expect(footer(popup)).toHaveText('Enter removes the learned order');
+  await expect(popup.getByRole('status')).toHaveText('Learned order removed.');
+  await expect(footer(popup)).toHaveText('Enter does nothing · no learned order to reset');
   expect('usage' in (await extension.readStorage())).toBe(false);
   expect((await calls()).map(([call]) => call)).toEqual(['storage.set', 'storage.remove']);
 });
@@ -139,6 +144,7 @@ test('a reset the worker cannot carry out says so with Chrome\'s message and lea
   const { popup } = await settingsInPopup(extension, site);
   await refuseWorkerStorage(extension.worker, 'remove', 'IO error: the disk is full.');
   await reset(popup).click();
+  await popup.getByRole('button', { name: 'Confirm reset', exact: true }).click();
   await expect(popup.getByRole('alert')).toHaveText('The learned order was not reset. Chrome said: IO error: the disk is full.');
   await expect(popup.getByRole('status')).toHaveCount(0);
   expect((await extension.readStorage()).usage).toEqual(usage);

@@ -31,18 +31,23 @@
   background: var(--bg-active);
 }
 
-/* The action Enter starts (G30). */
+/* The action Enter starts (G30): the view's one filled primary button. */
 .first-run-action.name-first {
   font-weight: 600;
-  background: var(--bg-selected);
+}
+
+.first-run-action.name-first:not([aria-disabled="true"]) {
+  color: var(--text-on-accent);
+  background: var(--bg-accent);
+  border-color: var(--line-accent);
 }
 
 .first-run-action.name-first:hover:not([aria-disabled="true"]) {
-  background: var(--bg-selected-hover);
+  background: var(--bg-accent-hover);
 }
 
 .first-run-action.name-first:active:not([aria-disabled="true"]) {
-  background: var(--bg-active);
+  background: var(--bg-accent-active);
 }
 
 .first-run-action[aria-disabled="true"] {

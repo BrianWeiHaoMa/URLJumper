@@ -382,6 +382,7 @@ const ListLines = memo(function ListLines({ entries, stored, editor, offersTabUr
           case 'editor':
             return (
               <li key={entry.key} className="list-editor" onInput={actions.typed}>
+                <p className="list-editor-heading">Editing line {entry.line}</p>
                 {/* Above the fields, as in the Add mapping form, for a URL to paste over the line's own. */}
                 {offersTabUrl && (
                   <div className="settings-action list-editor-copy">

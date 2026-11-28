@@ -55,7 +55,7 @@ test('from search the keyboard reaches the gear and opens settings on a control,
   await checkFitAndAccessibility(popup);
 
   const along: [() => ReturnType<typeof order>, string][] = [
-    [() => reset(popup), 'Enter removes the learned order'],
+    [() => reset(popup), 'Enter does nothing · no learned order to reset'],
     [() => theme(popup), 'The arrow keys choose · Enter does nothing'],
     [() => opensOn(popup), 'The arrow keys choose · Enter does nothing'],
     [() => changeShortcuts(popup), "Enter opens Chrome's shortcuts page"],
@@ -294,7 +294,7 @@ test('in settings that scroll, each control the focus moves to stays in sight as
   await openInTab(popup).focus();
   for (const [control, says] of [
     [order(popup), 'The arrow keys choose · Enter does nothing'],
-    [reset(popup), 'Enter removes the learned order'],
+    [reset(popup), 'Enter does nothing · no learned order to reset'],
     [theme(popup), 'The arrow keys choose · Enter does nothing'],
     [opensOn(popup), 'The arrow keys choose · Enter does nothing'],
     [changeShortcuts(popup), "Enter opens Chrome's shortcuts page"],

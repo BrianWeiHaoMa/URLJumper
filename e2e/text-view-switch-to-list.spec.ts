@@ -243,6 +243,8 @@ for (const host of SETTINGS_HOSTS) {
     await expect(view.area).not.toBeEditable();
     await says(page, 'Enter does nothing until the unsaved text is kept or replaced');
     await page.keyboard.press('Shift+Tab');
+    await expect(page.getByRole('button', { name: 'Replace it with the file', exact: true })).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
     await expect(keepText).toBeFocused();
     await says(page, 'Enter keeps the unsaved text and imports nothing');
 

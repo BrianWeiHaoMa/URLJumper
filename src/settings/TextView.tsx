@@ -609,7 +609,7 @@ function TextEditor({ sayWhatEnterDoes, caretLine, openerTab, imported, meetImpo
         <button
           ref={saveButton}
           type="button"
-          className="settings-button"
+          className="settings-button settings-button-primary"
           aria-disabled={saveWaits || asking}
           onClick={() => void save()}
           onFocus={() => setFocused('save')}

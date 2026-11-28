@@ -7,6 +7,67 @@
   gap: 4px;
 }
 
+/* Three text inputs in DOM order followed by their three Copy buttons, placed by grid so each Copy button
+   sits visually at its field's right (G31) while Tab walks Name -> URL -> Note before the Copy buttons (G32). */
+.mapping-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 6px;
+}
+
+.mapping-fields .field-label {
+  grid-column: 1 / -1;
+  margin-bottom: 4px;
+}
+
+.mapping-fields .field-label-name {
+  grid-row: 1;
+}
+
+.mapping-fields .field-input-name {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.mapping-fields .field-copy-name {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.mapping-fields .field-label-url {
+  grid-row: 3;
+  margin-top: 10px;
+}
+
+.mapping-fields .field-input-url {
+  grid-column: 1;
+  grid-row: 4;
+}
+
+.mapping-fields .field-copy-url {
+  grid-column: 2;
+  grid-row: 4;
+}
+
+.mapping-fields .field-label-note {
+  grid-row: 5;
+  margin-top: 10px;
+}
+
+.mapping-fields .field-input-note {
+  grid-column: 1;
+  grid-row: 6;
+}
+
+.mapping-fields .field-copy-note {
+  grid-column: 2;
+  grid-row: 6;
+}
+
+.mapping-fields .field-input {
+  min-width: 0;
+}
+
 .field-label {
   font-size: 12px;
   color: var(--text-muted);
@@ -36,17 +97,6 @@
 .field-url {
   font-family: var(--font-mono);
   font-size: 12px;
-}
-
-/* A field's value and, at its far right, its copy button, as tall as the field: the value takes the rest. */
-.field-value {
-  display: flex;
-  gap: 6px;
-}
-
-.field-value .field-input {
-  flex: 1;
-  min-width: 0;
 }
 
 .form-problem {
@@ -93,6 +143,25 @@
 
 .form-button.save {
   font-weight: 600;
+}
+
+.form-button.save:not([aria-disabled="true"]) {
+  color: var(--text-on-accent);
+  background: var(--bg-accent);
+  border-color: var(--line-accent);
+}
+
+.form-button.save:hover:not([aria-disabled="true"]) {
+  background: var(--bg-accent-hover);
+}
+
+.form-button.save:active:not([aria-disabled="true"]) {
+  background: var(--bg-accent-active);
+}
+
+.form-button.destructive:not([aria-disabled="true"]) {
+  color: var(--text-alert);
+  border-color: var(--line-alert);
 }
 
 .form-button[aria-disabled="true"] {

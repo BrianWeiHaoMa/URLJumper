@@ -45,7 +45,7 @@ export function SwitchQuestion({ saveWaits, onSave, onKeep, onStay, onSayEnter }
             key={label}
             ref={at === 0 ? first : undefined}
             type="button"
-            className="settings-button"
+            className={at === 0 ? 'settings-button settings-button-primary' : 'settings-button'}
             aria-disabled={at === 0 && saveWaits !== null}
             onClick={onAnswer}
             onFocus={() => setFocused(at as 0 | 1 | 2)}

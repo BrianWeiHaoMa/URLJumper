@@ -118,3 +118,11 @@
 .list-name-form-heading {
   padding: 6px 6px 0;
 }
+
+.list-editor-heading {
+  margin: 0;
+  padding: 6px 6px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}

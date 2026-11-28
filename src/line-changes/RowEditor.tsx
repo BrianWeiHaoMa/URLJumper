@@ -21,7 +21,7 @@ import { movesAdmitted, type MoveDirection, type MoveOffer } from '../document/m
 import type { MappingFields } from '../document/validation';
 import { chromeMessage, send, type InsertReply } from '../requests';
 import { editInsteadText, fieldProblemText, refusedValuesText, takenNameText } from './field-problems';
-import { copyField, copySays, copyText, MappingField, type FieldName, type Said } from './MappingField';
+import { copyField, copySays, copyText, MappingFieldsGroup, type FieldName, type Said } from './MappingField';
 import { insertedOutcome, movedOutcome, removedOutcome, rewrittenOutcome, type Outcome } from './outcomes';
 import { attemptFooter, destination, lineFields, moveFooter, notMovedText, saveCheck, textViewLine, whatBecameOf, type Became, type SaveCheck } from './row-editor';
 import './line-form.css';
@@ -140,9 +140,20 @@ export function RowEditor({ document: stored, anchor: loaded, copyLink, start, o
           "{mappingOfLine(loaded.text)?.name ?? ''}" is no longer in the document: Save adds your values as a new line, line {check.line}.
         </p>
       )}
-      <MappingField field="name" value={fields.name} readOnly={busy !== null} waiting={busy !== null} invalid={check.takenBy !== null || check.problem?.field === 'name'} describedBy={problemId} input={start} onChange={edit('name')} onCopy={actions.copyField} />
-      <MappingField field="url" value={fields.url} readOnly={busy !== null} waiting={busy !== null} invalid={check.problem?.field === 'url'} describedBy={problemId} onChange={edit('url')} onCopy={actions.copyField} />
-      <MappingField field="note" value={fields.note} readOnly={busy !== null} waiting={busy !== null} invalid={check.problem?.field === 'note'} describedBy={problemId} onChange={edit('note')} onCopy={actions.copyField} />
+      <MappingFieldsGroup
+        values={fields}
+        invalid={{
+          name: check.takenBy !== null || check.problem?.field === 'name',
+          url: check.problem?.field === 'url',
+          note: check.problem?.field === 'note',
+        }}
+        describedBy={problemId}
+        readOnly={busy !== null}
+        waiting={busy !== null}
+        nameInput={start}
+        onChange={(field, value) => edit(field)(value)}
+        onCopy={actions.copyField}
+      />
       <p id={problemId} className="form-problem" aria-live="polite">
         {check.problem === null ? '' : fieldProblemText(check.problem, check.line, fields.url)}
       </p>
@@ -323,41 +334,23 @@ interface EditorButtonsProps {
 }
 
 /**
- * *Save*, *Delete*, *Copy link*, *Move up* and *Move down*, *Open in text*, and *Cancel*; none of them a key (P1).
- * The moves are arrows, on a line of their own with *Cancel*.
+ * Save, Cancel, optional Move up and Move down, Delete (separated and styled destructive), and
+ * optional Copy link and Open in text on a secondary row; none of them a key (P1).
  */
 function EditorButtons({ anchor, offersCopy, offersOpen, moves, saveOff, busy, stale, actions }: EditorButtonsProps) {
-  const cancel = (
-    <button type="button" className="form-button" data-control="cancel" aria-disabled={busy} onClick={actions.cancel}>
-      Cancel
-    </button>
-  );
   const moving = anchor !== null && moves !== null;
+  const secondary = anchor !== null && (offersCopy || offersOpen);
   return (
-    <div className="form-actions">
-      <button type="submit" className="form-button save" data-control="save" aria-disabled={saveOff}>
-        Save
-      </button>
-      {anchor !== null && (
-        <>
-          <button type="button" className="form-button" data-control="delete" aria-disabled={busy || stale} onClick={actions.delete}>
-            Delete
-          </button>
-          {offersCopy && (
-            <button type="button" className="form-button" data-control="copy" aria-disabled={busy} onClick={actions.copyLink}>
-              Copy link
-            </button>
-          )}
-          {offersOpen && (
-            <button type="button" className="form-button" data-control="open" aria-disabled={busy} onClick={actions.openText}>
-              Open in text
-            </button>
-          )}
-        </>
-      )}
-      {moving ? (
-        <div className="row-editor-moves">
-          {(['up', 'down'] as const).map((direction) => (
+    <div className="form-actions row-editor-actions">
+      <div className="row-editor-main-actions">
+        <button type="submit" className="form-button save" data-control="save" aria-disabled={saveOff}>
+          Save
+        </button>
+        <button type="button" className="form-button" data-control="cancel" aria-disabled={busy} onClick={actions.cancel}>
+          Cancel
+        </button>
+        {moving &&
+          (['up', 'down'] as const).map((direction) => (
             // Still reached by Tab where the document does not admit it, its footer saying why (G32, L2).
             <button
               key={direction}
@@ -374,10 +367,25 @@ function EditorButtons({ anchor, offersCopy, offersOpen, moves, saveOff, busy, s
               </svg>
             </button>
           ))}
-          {cancel}
+        {anchor !== null && (
+          <button type="button" className="form-button destructive row-editor-delete" data-control="delete" aria-disabled={busy || stale} onClick={actions.delete}>
+            Delete
+          </button>
+        )}
+      </div>
+      {secondary && (
+        <div className="row-editor-secondary-actions">
+          {offersCopy && (
+            <button type="button" className="form-button" data-control="copy" aria-disabled={busy} onClick={actions.copyLink}>
+              Copy link
+            </button>
+          )}
+          {offersOpen && (
+            <button type="button" className="form-button" data-control="open" aria-disabled={busy} onClick={actions.openText}>
+              Open in text
+            </button>
+          )}
         </div>
-      ) : (
-        cancel
       )}
     </div>
   );

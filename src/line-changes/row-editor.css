@@ -9,15 +9,21 @@
   padding: 4px 6px 6px;
 }
 
-.row-editor .form-actions {
-  flex-wrap: wrap;
+.row-editor .row-editor-actions {
+  flex-direction: column;
+  gap: 8px;
 }
 
-/* The moves, as arrows, and *Cancel* on a line below *Save* and *Delete*, together at any width. */
-.row-editor-moves {
-  flex-basis: 100%;
+.row-editor-main-actions,
+.row-editor-secondary-actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
   gap: 8px;
+}
+
+.row-editor-delete {
+  margin-inline-start: auto;
 }
 
 .row-editor-move {

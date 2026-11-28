@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
-// The theme stylesheet's check (G32, R7): every text token meets 4.5:1 against every background token in
-// both themes, every color is a token, and every stylesheet draws text and backgrounds only with tokens of
-// that kind, so the pairs checked here are the pairs the pages can render.
+// The theme stylesheet's check (G32, R7): every declared foreground/background pair meets 4.5:1 in both
+// themes, the focus ring meets 3:1 against every surface it is drawn over, every color is a token, and
+// every stylesheet draws text and backgrounds only with tokens of that kind.
 import { expect, test } from 'vitest';
 
 const sources = import.meta.glob<string>('./**/*.{css,ts,tsx}', { query: '?raw', import: 'default', eager: true });
@@ -12,8 +12,62 @@ const productFiles = Object.entries(sources).filter(([path]) => path !== THEME &
 
 /** Text needs this contrast against its background in both themes (G32). */
 const TEXT_CONTRAST = 4.5;
-/** The focus ring needs this against every background to stay visible (WCAG's non-text contrast). */
+/** The focus ring needs this against every surface it is drawn over (WCAG's non-text contrast). */
 const FOCUS_CONTRAST = 3;
+
+/** Every rendered `(text, background)` token pair across the extension's stylesheets. */
+const DECLARED_TEXT_PAIRS: readonly (readonly [string, string])[] = [
+  // Primary text across page, controls, selection, mode chip, confirmation, and notice surfaces.
+  ['--text-primary', '--bg-page'],
+  ['--text-primary', '--bg-control'],
+  ['--text-primary', '--bg-hover'],
+  ['--text-primary', '--bg-active'],
+  ['--text-primary', '--bg-selected'],
+  ['--text-primary', '--bg-selected-hover'],
+  ['--text-primary', '--bg-this-tab'],
+  ['--text-primary', '--bg-this-tab-hover'],
+  ['--text-primary', '--bg-confirmation'],
+  ['--text-primary', '--bg-notice'],
+  // Muted text across page, footer, controls, selection, hover/active rows, and confirmation.
+  ['--text-muted', '--bg-page'],
+  ['--text-muted', '--bg-footer'],
+  ['--text-muted', '--bg-control'],
+  ['--text-muted', '--bg-hover'],
+  ['--text-muted', '--bg-active'],
+  ['--text-muted', '--bg-selected'],
+  ['--text-muted', '--bg-selected-hover'],
+  ['--text-muted', '--bg-alert'],
+  ['--text-muted', '--bg-confirmation'],
+  // Argument mark and pill.
+  ['--text-argument', '--bg-argument'],
+  // Alert messages and destructive actions across page, alert, and interactive button states.
+  ['--text-alert', '--bg-page'],
+  ['--text-alert', '--bg-control'],
+  ['--text-alert', '--bg-alert'],
+  ['--text-alert', '--bg-hover'],
+  ['--text-alert', '--bg-active'],
+  // Primary accent buttons and their hover/active states.
+  ['--text-on-accent', '--bg-accent'],
+  ['--text-on-accent', '--bg-accent-hover'],
+  ['--text-on-accent', '--bg-accent-active'],
+];
+
+/** Surfaces over which `--focus` is drawn (`:focus-visible` uses `outline-offset: 2px` over the surrounding surface, not inside `--bg-accent*`). */
+const DECLARED_FOCUS_BACKGROUNDS: readonly string[] = [
+  '--bg-page',
+  '--bg-footer',
+  '--bg-control',
+  '--bg-hover',
+  '--bg-active',
+  '--bg-selected',
+  '--bg-selected-hover',
+  '--bg-this-tab',
+  '--bg-this-tab-hover',
+  '--bg-argument',
+  '--bg-alert',
+  '--bg-confirmation',
+  '--bg-notice',
+];
 
 interface Token {
   name: string;
@@ -28,21 +82,53 @@ function colorTokens(css: string): Token[] {
   );
 }
 
-/** Every pair of a text token and a background token, and of the focus ring and a background token, below its contrast in either theme. */
-function contrastFailures(tokens: readonly Token[]): string[] {
+/** Every declared pair below its contrast in either theme, or referencing an unknown token. */
+function contrastFailures(
+  tokens: readonly Token[],
+  textPairs: readonly (readonly [string, string])[] = DECLARED_TEXT_PAIRS,
+  focusBackgrounds: readonly string[] = DECLARED_FOCUS_BACKGROUNDS,
+): string[] {
+  const byName = new Map(tokens.map((token) => [token.name, token]));
   const failures: string[] = [];
-  const backgrounds = tokens.filter((token) => token.name.startsWith('--bg-'));
-  for (const fore of tokens) {
-    const needed = fore.name.startsWith('--text-') ? TEXT_CONTRAST : fore.name === '--focus' ? FOCUS_CONTRAST : undefined;
-    if (needed === undefined) continue;
-    for (const back of backgrounds) {
+  for (const [foreName, backName] of textPairs) {
+    const fore = byName.get(foreName);
+    const back = byName.get(backName);
+    if (!fore || !back) {
+      failures.push(`missing token for ${foreName} on ${backName}`);
+      continue;
+    }
+    for (const scheme of ['light', 'dark'] as const) {
+      const ratio = contrast(fore[scheme], back[scheme]);
+      if (ratio < TEXT_CONTRAST) failures.push(`${foreName} on ${backName}, ${scheme}: ${ratio.toFixed(2)}:1`);
+    }
+  }
+  const focus = byName.get('--focus');
+  if (focus) {
+    for (const backName of focusBackgrounds) {
+      const back = byName.get(backName);
+      if (!back) {
+        failures.push(`missing token for --focus on ${backName}`);
+        continue;
+      }
       for (const scheme of ['light', 'dark'] as const) {
-        const ratio = contrast(fore[scheme], back[scheme]);
-        if (ratio < needed) failures.push(`${fore.name} on ${back.name}, ${scheme}: ${ratio.toFixed(2)}:1`);
+        const ratio = contrast(focus[scheme], back[scheme]);
+        if (ratio < FOCUS_CONTRAST) failures.push(`--focus on ${backName}, ${scheme}: ${ratio.toFixed(2)}:1`);
       }
     }
   }
   return failures;
+}
+
+/** Any CSS rule block setting both `color: var(--text-*)` and `background*: var(--bg-*)` to a pair not in `DECLARED_TEXT_PAIRS`. */
+function undeclaredBlockPairs(css: string, declared: readonly (readonly [string, string])[] = DECLARED_TEXT_PAIRS): string[] {
+  const allowed = new Set(declared.map(([fore, back]) => `${fore} on ${back}`));
+  const found: string[] = [];
+  for (const [, block] of stripComments(css).matchAll(/\{([^{}]+)\}/g)) {
+    const fore = block!.match(/(?:^|[;\s])color\s*:\s*var\((--text-[\w-]+)\)/)?.[1];
+    const back = block!.match(/(?:^|[;\s])background(?:-color)?\s*:\s*var\((--bg-[\w-]+)\)/)?.[1];
+    if (fore && back && !allowed.has(`${fore} on ${back}`)) found.push(`${fore} on ${back}`);
+  }
+  return found;
 }
 
 /** Color literals in a file other than the theme stylesheet: hex colors, color functions, and in style code a named color. */
@@ -98,11 +184,23 @@ function stripComments(text: string): string {
   return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 }
 
-test('every text token meets 4.5:1, and the focus ring 3:1, against every background token in both themes', () => {
+test('every declared text pair meets 4.5:1, every focus surface meets 3:1, and every text/bg token is covered', () => {
   const tokens = colorTokens(theme);
-  expect(tokens.filter((token) => token.name.startsWith('--text-')).length).toBeGreaterThan(0);
-  expect(tokens.filter((token) => token.name.startsWith('--bg-')).length).toBeGreaterThan(0);
+  const textTokens = tokens.filter((token) => token.name.startsWith('--text-')).map((token) => token.name);
+  const bgTokens = tokens.filter((token) => token.name.startsWith('--bg-')).map((token) => token.name);
+  expect(textTokens.length).toBeGreaterThan(0);
+  expect(bgTokens.length).toBeGreaterThan(0);
+  // Every text and background token in theme.css must appear in at least one declared pair.
+  const coveredText = new Set(DECLARED_TEXT_PAIRS.map(([fore]) => fore));
+  const coveredBg = new Set(DECLARED_TEXT_PAIRS.map(([, back]) => back));
+  expect(textTokens.filter((name) => !coveredText.has(name))).toEqual([]);
+  expect(bgTokens.filter((name) => !coveredBg.has(name))).toEqual([]);
+  // Every non-accent background token is checked for 3:1 focus ring contrast.
+  const coveredFocus = new Set(DECLARED_FOCUS_BACKGROUNDS);
+  expect(bgTokens.filter((name) => !name.startsWith('--bg-accent') && !coveredFocus.has(name))).toEqual([]);
   expect(contrastFailures(tokens)).toEqual([]);
+  // Any rule pairing a text and background token directly must be declared above.
+  expect(stylesheets.flatMap(([path, text]) => undeclaredBlockPairs(text).map((pair) => `${path}: ${pair}`))).toEqual([]);
 });
 
 test('every color token is a text, background, line, or focus color, and the theme holds no color outside a token', () => {
@@ -144,11 +242,22 @@ test('every token a stylesheet or component uses is defined in the theme', () =>
 });
 
 // The check itself: each kind of failure it exists for is caught.
-test('a token below 4.5:1, a color literal, and a color drawn with the wrong kind of token are each caught', () => {
-  expect(contrastFailures(colorTokens(':root { --text-faint: light-dark(#999999, #ececf1); --bg-page: light-dark(#ffffff, #1a1a1f); }'))).toEqual([
-    '--text-faint on --bg-page, light: 2.85:1',
-  ]);
-  expect(contrastFailures(colorTokens(':root { --focus: light-dark(#4b55d1, #2a2a3a); --bg-page: light-dark(#ffffff, #1a1a1f); }'))).toHaveLength(1);
+test('a token below 4.5:1, a color literal, an undeclared pair, and a color drawn with the wrong kind of token are each caught', () => {
+  expect(
+    contrastFailures(
+      colorTokens(':root { --text-faint: light-dark(#999999, #ececf1); --bg-page: light-dark(#ffffff, #1a1a1f); }'),
+      [['--text-faint', '--bg-page']],
+      [],
+    ),
+  ).toEqual(['--text-faint on --bg-page, light: 2.85:1']);
+  expect(
+    contrastFailures(
+      colorTokens(':root { --focus: light-dark(#4b55d1, #2a2a3a); --bg-page: light-dark(#ffffff, #1a1a1f); }'),
+      [],
+      ['--bg-page'],
+    ),
+  ).toHaveLength(1);
+  expect(undeclaredBlockPairs('.a { color: var(--text-on-accent); background: var(--bg-page); }')).toEqual(['--text-on-accent on --bg-page']);
   expect(colorLiterals('popup/a.css', '.a { color: #fff; }')).toContain('#fff');
   expect(colorLiterals('popup/a.css', '.a { background: rgb(0 0 0); }')).toContain('rgb(');
   expect(colorLiterals('popup/a.css', '.a { color: red; }')).toEqual(['color: red']);

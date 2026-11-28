@@ -20,7 +20,7 @@ import { checkMapping, fieldProblems, type FieldProblem } from '../document/vali
 import { send, type InsertReply } from '../requests';
 import { useTextLine } from './field-line';
 import { editInsteadText, fieldProblemText, refusedValuesText, takenNameText } from './field-problems';
-import { copyField, copySays, MappingField, type FieldName, type Said } from './MappingField';
+import { copyField, copySays, MappingFieldsGroup, type FieldName, type Said } from './MappingField';
 import { insertedOutcome, type Outcome } from './outcomes';
 import { SectionChoice, type SectionOption } from './SectionChoice';
 import { ThisPage } from './ThisPage';
@@ -226,22 +226,23 @@ export function NameForm({ document: stored, name: startName, subject, start, on
           {thisPage && <ThisPage key={thisPage.key} mapping={thisPage} waiting={saving} onEdit={edit} onFocusChange={focusOn('this-page')} />}
         </div>
       )}
-      <MappingField
-        field="name"
-        value={name}
-        invalid={takenBy !== null || result.kind === 'name-taken' || nameProblemVisible !== null}
+      <MappingFieldsGroup
+        values={{ name, url, note }}
+        invalid={{
+          name: takenBy !== null || result.kind === 'name-taken' || nameProblemVisible !== null,
+          url: urlProblemVisible !== null,
+          note: problems.note !== null,
+        }}
         describedBy="name-form-problem"
         // Read-only, not disabled, while Save awaits its reply: the line stored is the line previewed, and the field
         // keeps its name and the focus (G9, G32).
         readOnly={saving}
         waiting={saving}
-        input={start}
-        onChange={change('name', setName)}
+        nameInput={start}
+        onChange={(field, value) => change(field, field === 'name' ? setName : field === 'url' ? setUrl : setNote)(value)}
         onCopy={copy}
         onCopyFocus={setCopyFocused}
       />
-      <MappingField field="url" value={url} invalid={urlProblemVisible !== null} describedBy="name-form-problem" readOnly={saving} waiting={saving} onChange={change('url', setUrl)} onCopy={copy} onCopyFocus={setCopyFocused} />
-      <MappingField field="note" value={note} invalid={problems.note !== null} describedBy="name-form-problem" readOnly={saving} waiting={saving} onChange={change('note', setNote)} onCopy={copy} onCopyFocus={setCopyFocused} />
       {sections.length > 0 && (
         <SectionChoice
           options={options}

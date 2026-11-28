@@ -44,11 +44,10 @@ for (const activation of ['click', 'Enter'] as const) {
     await expect(editor.name).toBeFocused();
     await checkAccessibilityInBothSchemes(page);
 
-    // Every copy is immediately after its field in Tab order and drawn to that field's right.
-    for (const { input, copy, word } of fields(editor)) {
-      await expect(input).toBeFocused();
-      await page.keyboard.press('Tab');
-      await expect(copy).toBeFocused();
+    // Tab walks Name -> URL -> Note, then Copy name -> Copy URL -> Copy note -> Save,
+    // while each Copy button stays visually at its field's right (G31, G32).
+    const allFields = fields(editor);
+    for (const { input, copy, word } of allFields) {
       await expect(copy).toHaveAccessibleName(`Copy ${word}`);
       await expect(copy).toHaveAttribute('title', `Copy ${word}`);
       const fieldBox = (await input.boundingBox())!;
@@ -56,7 +55,14 @@ for (const activation of ['click', 'Enter'] as const) {
       expect(copyBox.x).toBeGreaterThanOrEqual(fieldBox.x + fieldBox.width);
       expect(copyBox.y).toBeLessThan(fieldBox.y + fieldBox.height);
       expect(copyBox.y + copyBox.height).toBeGreaterThan(fieldBox.y);
-      // OptionsPage supplies no footer callback to ListView and renders no footer.
+    }
+    for (const { input } of allFields) {
+      await expect(input).toBeFocused();
+      await expect(page.locator('footer')).toHaveCount(0);
+      await page.keyboard.press('Tab');
+    }
+    for (const { copy } of allFields) {
+      await expect(copy).toBeFocused();
       await expect(page.locator('footer')).toHaveCount(0);
       await page.keyboard.press('Tab');
     }
@@ -185,17 +191,21 @@ for (const activation of ['click', 'Enter'] as const) {
     ];
     await form.name.focus();
     for (const { input, copy, word } of fields) {
-      await expect(input).toBeFocused();
-      await popup.keyboard.press('Tab');
-      await expect(copy).toBeFocused();
       await expect(copy).toHaveAccessibleName(`Copy ${word}`);
       await expect(copy).toHaveAttribute('title', `Copy ${word}`);
-      await expect(popup.locator('footer')).toHaveText(`Enter copies the ${word}`);
       const fieldBox = (await input.boundingBox())!;
       const copyBox = (await copy.boundingBox())!;
       expect(copyBox.x).toBeGreaterThanOrEqual(fieldBox.x + fieldBox.width);
       expect(copyBox.y).toBeLessThan(fieldBox.y + fieldBox.height);
       expect(copyBox.y + copyBox.height).toBeGreaterThan(fieldBox.y);
+    }
+    for (const { input } of fields) {
+      await expect(input).toBeFocused();
+      await popup.keyboard.press('Tab');
+    }
+    for (const { copy, word } of fields) {
+      await expect(copy).toBeFocused();
+      await expect(popup.locator('footer')).toHaveText(`Enter copies the ${word}`);
       if (word === 'name') await checkFitAndAccessibility(popup);
       await popup.keyboard.press('Tab');
     }

@@ -78,7 +78,7 @@ test('over a kept draft with unsaved changes the Text view asks before it takes 
   await importFile(page, 'mappings.txt', FILE);
   const view = textView(page);
   await expect(question(page)).toContainText('Importing mappings.txt replaces it.');
-  await expect(replaceWithFile(page)).toBeFocused();
+  await expect(keepDraft(page)).toBeFocused();
   await expect(view.area).toHaveValue(DOC);
   await expect(view.area).not.toBeEditable();
   await checkAccessibilityInBothSchemes(page);
@@ -185,7 +185,7 @@ for (const answer of ['keep', 'replace'] as const) {
 
     await importFile(a.page, 'replacement.txt', Buffer.from(REPLACEMENT));
     await expect(question(a.page)).toContainText('Importing replacement.txt replaces it.');
-    await expect(replaceWithFile(a.page)).toBeFocused();
+    await expect(keepDraft(a.page)).toBeFocused();
     await expect(a.area).toHaveValue(A);
     await expect(a.area).not.toBeEditable();
     await expect(a.save).toHaveAttribute('aria-disabled', 'true');
@@ -374,8 +374,10 @@ test('the keyboard alone goes from Import… through the file chooser and the qu
   for (let presses = 0; presses < 30 && !(await importButton.evaluate((button) => button === document.activeElement)); presses++) await page.keyboard.press('Tab');
   await expect(importButton).toBeFocused();
   await importFile(page, 'mappings.txt', FILE, () => page.keyboard.press('Enter'));
-  await expect(replaceWithFile(page)).toBeFocused();
+  await expect(keepDraft(page)).toBeFocused();
   await checkAccessibilityInBothSchemes(page);
+  await page.keyboard.press('Tab');
+  await expect(replaceWithFile(page)).toBeFocused();
   await page.keyboard.press('Enter');
   const view = textView(page);
   await expect(view.area).toBeFocused();

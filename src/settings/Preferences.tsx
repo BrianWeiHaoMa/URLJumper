@@ -3,7 +3,7 @@
 // read from storage when the view opens and after every change, so every surface shows the same; a choice is
 // stored as it is made, and nothing is stored until one is, so a profile that never chose keeps Document order,
 // System, and Preferences (G23). The learned usage is removed by the worker, its only writer (R1).
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { SearchOrder } from '../document/search';
 import {
   readPopupSettingsView,
@@ -16,6 +16,7 @@ import {
   type Theme,
 } from '../preferences';
 import { chromeMessage, send } from '../requests';
+import { readUsage } from '../stored-document';
 import { Choice, type ChoiceOption } from './Choice';
 import type { SettingsViewProps } from './settings-view';
 import { Shortcuts } from './Shortcuts';
@@ -41,31 +42,41 @@ interface Chosen {
   order: SearchOrder;
   theme: Theme;
   popupSettingsView: PopupSettingsView;
+  hasUsage: boolean;
 }
 
 /** Where the focus is among the view's controls, which says what Enter does. */
-type Focused = 'order' | 'theme' | 'popup-settings-view' | 'reset' | 'shortcuts' | null;
+type Focused = 'order' | 'theme' | 'popup-settings-view' | 'reset' | 'confirm-reset' | 'cancel-reset' | 'shortcuts' | null;
 
-/** The reset of the learned order: not asked for, awaiting the worker, or done. */
-type Reset = 'none' | 'resetting' | 'done';
+/** The reset of the learned order: idle, awaiting inline confirmation, awaiting the worker, or done. */
+type Reset = 'idle' | 'confirming' | 'resetting' | 'done';
 
 export function Preferences({ sayWhatEnterDoes }: SettingsViewProps) {
   const [chosen, setChosen] = useState<Chosen | undefined>(undefined);
   const [focused, setFocused] = useState<Focused>(null);
-  const [reset, setReset] = useState<Reset>('none');
+  const [reset, setReset] = useState<Reset>('idle');
   // Why the last choice or reset stored nothing, until the next.
   const [message, setMessage] = useState<string | null>(null);
+  const resetInFlight = useRef(false);
+  const resetButton = useRef<HTMLButtonElement>(null);
+  const cancelResetButton = useRef<HTMLButtonElement>(null);
+  const returnFocusToReset = useRef(false);
   // The keyword's one home is the manifest (F6); it is shown, never changed (N10).
   const keyword = chrome.runtime.getManifest().omnibox?.keyword;
+  const hasUsage = chosen?.hasUsage ?? false;
 
   useEffect(() => {
     // Every read asks again, and Chrome answers reads in the order they were made, so the last shows the latest.
     const read = () =>
-      void chrome.storage.local
-        .get(['searchOrder', 'themePref', 'popupSettingsView'])
-        .then(({ searchOrder, themePref, popupSettingsView }) =>
-          setChosen({ order: readSearchOrder(searchOrder), theme: readTheme(themePref), popupSettingsView: readPopupSettingsView(popupSettingsView) }),
-        );
+      void chrome.storage.local.get(['searchOrder', 'themePref', 'popupSettingsView', 'usage']).then(({ searchOrder, themePref, popupSettingsView, usage }) => {
+        const storedUsage = readUsage(usage);
+        setChosen({
+          order: readSearchOrder(searchOrder),
+          theme: readTheme(themePref),
+          popupSettingsView: readPopupSettingsView(popupSettingsView),
+          hasUsage: storedUsage !== undefined && Object.keys(storedUsage).length > 0,
+        });
+      });
     const changed = (_changes: unknown, area: string) => {
       if (area === 'local') read();
     };
@@ -74,35 +85,81 @@ export function Preferences({ sayWhatEnterDoes }: SettingsViewProps) {
     return () => chrome.storage.onChanged.removeListener(changed);
   }, []);
 
+  // Disarm an open confirmation if another surface cleared usage meanwhile; keep focus where the user moved it.
+  useEffect(() => {
+    if (reset === 'confirming' && !hasUsage) {
+      if (focused === 'confirm-reset' || focused === 'cancel-reset') returnFocusToReset.current = true;
+      setReset('idle');
+    }
+  }, [reset, hasUsage, focused]);
+
+  // Focus Cancel when arming (never the destructive button), and return focus to Reset on Cancel or confirm.
+  useLayoutEffect(() => {
+    if (reset === 'confirming') {
+      cancelResetButton.current?.focus();
+    } else if (returnFocusToReset.current) {
+      returnFocusToReset.current = false;
+      resetButton.current?.focus();
+    }
+  }, [reset]);
+
   const enter =
     focused === 'order' || focused === 'theme' || focused === 'popup-settings-view'
       ? 'The arrow keys choose · Enter does nothing'
       : focused === 'reset'
         ? reset === 'resetting'
           ? 'Resetting · Enter does nothing until it is done'
-          : 'Enter removes the learned order'
-        : focused === 'shortcuts'
-          ? "Enter opens Chrome's shortcuts page"
-          : 'Enter does nothing';
+          : hasUsage
+            ? 'Enter asks to confirm resetting the learned order'
+            : 'Enter does nothing · no learned order to reset'
+        : focused === 'confirm-reset'
+          ? 'Enter removes the learned order'
+          : focused === 'cancel-reset'
+            ? 'Enter cancels resetting the learned order'
+            : focused === 'shortcuts'
+              ? "Enter opens Chrome's shortcuts page"
+              : 'Enter does nothing';
   useEffect(() => sayWhatEnterDoes?.(enter), [enter, sayWhatEnterDoes]);
 
   // Shown as stored: the change it makes shows when Chrome reports it, and a refused one leaves the old choice shown.
+  // Preserves an in-flight or armed reset across other preference changes.
   const choose = (store: () => Promise<void>, what: string) => {
     setMessage(null);
-    setReset('none');
+    setReset((current) => (current === 'done' ? 'idle' : current));
     store().catch((error: unknown) => setMessage(`${what} was not stored. Chrome said: ${chromeMessage(error)}`));
   };
 
-  const resetLearnedOrder = async () => {
-    if (reset === 'resetting') return;
+  const armReset = () => {
+    if (!hasUsage || resetInFlight.current || reset === 'resetting') return;
+    setMessage(null);
+    setReset('confirming');
+  };
+
+  const cancelReset = () => {
+    if (resetInFlight.current) return;
+    returnFocusToReset.current = true;
+    setReset('idle');
+  };
+
+  const confirmReset = async () => {
+    if (resetInFlight.current) return;
+    resetInFlight.current = true;
+    returnFocusToReset.current = true;
     setMessage(null);
     setReset('resetting');
     const reply = await send({ kind: 'reset-usage' });
-    if (reply.kind === 'done') setReset('done');
-    else {
-      setReset('none');
+    resetInFlight.current = false;
+    if (reply.kind === 'done') {
+      setChosen((current) => (current === undefined ? current : { ...current, hasUsage: false }));
+      setReset('done');
+    } else {
+      setReset('idle');
       setMessage(`The learned order was not reset. Chrome said: ${reply.message}`);
     }
+  };
+
+  const guardRepeat = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
   };
 
   return (
@@ -125,20 +182,53 @@ export function Preferences({ sayWhatEnterDoes }: SettingsViewProps) {
         />
         <p className="settings-text">Smart order lists the mappings you used recently first; Document order lists them as the document does.</p>
         <div className="settings-action">
-          <button
-            type="button"
-            className="settings-button"
-            aria-disabled={reset === 'resetting'}
-            onClick={() => void resetLearnedOrder()}
-            onFocus={() => setFocused('reset')}
-            onBlur={() => setFocused(null)}
-          >
-            Reset learned order
-          </button>
-          {reset === 'done' && (
-            <p className="settings-status" role="status">
-              Learned order removed: Smart order starts learning again.
-            </p>
+          {reset === 'confirming' ? (
+            <>
+              <button
+                key="confirm-reset"
+                type="button"
+                className="settings-button settings-button-destructive"
+                onClick={() => void confirmReset()}
+                onKeyDown={guardRepeat}
+                onFocus={() => setFocused('confirm-reset')}
+                onBlur={() => setFocused((current) => (current === 'confirm-reset' ? null : current))}
+              >
+                Confirm reset
+              </button>
+              <button
+                key="cancel-reset"
+                ref={cancelResetButton}
+                type="button"
+                className="settings-button"
+                onClick={cancelReset}
+                onKeyDown={guardRepeat}
+                onFocus={() => setFocused('cancel-reset')}
+                onBlur={() => setFocused((current) => (current === 'cancel-reset' ? null : current))}
+              >
+                Cancel
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                key="reset"
+                ref={resetButton}
+                type="button"
+                className="settings-button"
+                aria-disabled={!hasUsage || reset === 'resetting'}
+                onClick={armReset}
+                onKeyDown={guardRepeat}
+                onFocus={() => setFocused('reset')}
+                onBlur={() => setFocused((current) => (current === 'reset' ? null : current))}
+              >
+                Reset learned order
+              </button>
+              {reset === 'done' && (
+                <p className="settings-status" role="status">
+                  Learned order removed.
+                </p>
+              )}
+            </>
           )}
         </div>
       </section>

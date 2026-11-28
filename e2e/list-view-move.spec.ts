@@ -120,7 +120,7 @@ for (const host of SETTINGS_HOSTS) {
     const moves = await watchRequests(extension.worker, 'move');
     const editor = rowEditor(page);
     await view.pencil('mail').click();
-    await editor.delete.focus();
+    await editor.cancel.focus();
     await page.keyboard.press('Tab');
     await expect(editor.moveUp).toBeFocused();
     await expect(editor.moveUp).toHaveAttribute('aria-disabled', 'true');
@@ -330,7 +330,7 @@ test('a popup closed before its move replies leaves the move stored, and the nex
 });
 
 for (const host of SETTINGS_HOSTS) {
-  test(`in the ${host}, named and titled move arrows share a line with Cancel below Save and Delete, in keyboard order`, async ({ extension, site }) => {
+  test(`in the ${host}, named and titled move arrows sit beside Save and Cancel with Delete separated at the right, in keyboard order`, async ({ extension, site }) => {
     const { page, view, check } = await listViewIn(host, extension, site, { mappings: DOC });
     await check();
     await view.pencil('cal').click();
@@ -343,16 +343,18 @@ for (const host of SETTINGS_HOSTS) {
       await expect(arrow).toHaveText('');
       await expect(arrow.locator('svg')).toHaveCount(1);
     }
-    expect(await editor.moves.getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label') ?? button.textContent))).toEqual(['Move up', 'Move down', 'Cancel']);
-    const upper = await Promise.all([editor.save, editor.delete].map(async (button) => (await button.boundingBox())!));
-    const lower = await Promise.all([editor.moveUp, editor.moveDown, editor.cancel].map(async (button) => (await button.boundingBox())!));
-    for (const box of upper) expect(box.y).toBe(upper[0]!.y);
-    for (const box of lower) {
-      expect(box.y).toBe(lower[0]!.y);
-      expect(box.y).toBeGreaterThanOrEqual(Math.max(...upper.map((box) => box.y + box.height)));
-    }
+    expect(await editor.moves.getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label') ?? button.textContent))).toEqual([
+      'Save',
+      'Cancel',
+      'Move up',
+      'Move down',
+      'Delete',
+    ]);
+    const boxes = await Promise.all([editor.save, editor.cancel, editor.moveUp, editor.moveDown, editor.delete].map(async (button) => (await button.boundingBox())!));
+    for (const box of boxes) expect(Math.abs(box.y - boxes[0]!.y)).toBeLessThan(2);
+    expect(boxes[4]!.x).toBeGreaterThan(boxes[3]!.x + boxes[3]!.width + 20);
     await editor.save.focus();
-    for (const button of [editor.delete, editor.moveUp, editor.moveDown, editor.cancel]) {
+    for (const button of [editor.cancel, editor.moveUp, editor.moveDown, editor.delete]) {
       await page.keyboard.press('Tab');
       await expect(button).toBeFocused();
     }

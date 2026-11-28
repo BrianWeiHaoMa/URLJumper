@@ -29,12 +29,12 @@ export function DraftOffer({ draft, importing, changedSince, failure, onResume, 
   const answers =
     importing === null
       ? ([
-          ['Resume', onResume, 'Enter resumes the unsaved text'],
-          ['Discard', onDiscard, 'Enter discards the unsaved text'],
+          ['Resume', onResume, 'Enter resumes the unsaved text', false],
+          ['Discard', onDiscard, 'Enter discards the unsaved text', true],
         ] as const)
       : ([
-          ['Replace it with the file', onReplace, 'Enter replaces the unsaved text with the file'],
-          ['Keep the unsaved text', onKeep, 'Enter keeps the unsaved text and imports nothing'],
+          ['Keep the unsaved text', onKeep, 'Enter keeps the unsaved text and imports nothing', false],
+          ['Replace it with the file', onReplace, 'Enter replaces the unsaved text with the file', true],
         ] as const);
 
   useEffect(() => first.current?.focus(), []);
@@ -49,8 +49,9 @@ export function DraftOffer({ draft, importing, changedSince, failure, onResume, 
         Unsaved text kept
       </h2>
       <p className="settings-text">
-        Text typed in a Text view at {typedAt(draft)} was not saved.
-        {importing === null ? ' Resume it to go on editing it, or discard it.' : ` Importing ${importing} replaces it.`}
+        {importing === null
+          ? `Text typed in a Text view at ${typedAt(draft)} was not saved. Resume it to go on editing it, or discard it.`
+          : `Your unsaved text from ${typedAt(draft)} is not saved. Importing ${importing} replaces it.`}
         {changedSince && ' The stored document has changed since it was typed: Save then offers to bring that change in.'}
       </p>
       {failure !== null && (
@@ -59,12 +60,12 @@ export function DraftOffer({ draft, importing, changedSince, failure, onResume, 
         </p>
       )}
       <div className="settings-action">
-        {answers.map(([label, onAnswer], at) => (
+        {answers.map(([label, onAnswer, , destructive], at) => (
           <button
             key={label}
             ref={at === 0 ? first : undefined}
             type="button"
-            className="settings-button"
+            className={destructive ? 'settings-button settings-button-destructive' : 'settings-button'}
             onClick={onAnswer}
             onFocus={() => setFocused(at as 0 | 1)}
             onBlur={() => setFocused(null)}

@@ -2,7 +2,7 @@
    and its dark value second. The page follows the system's color scheme unless its root names a theme
    (`applyTheme` in src/preferences.ts). Token names say what a color is for: `--text-*` is drawn as text,
    `--bg-*` behind text, `--line-*` as borders, `--focus` as the focus ring. src/theme.test.ts checks every
-   text token against every background token, in both themes. */
+   declared foreground/background pair, and `--focus` against its surfaces, in both themes. */
 :root {
   color-scheme: light dark;
 
@@ -13,6 +13,7 @@
   --text-muted: light-dark(#565662, #a9a9b5);
   --text-argument: light-dark(#9c2560, #f592c1);
   --text-alert: light-dark(#a32418, #f5948b);
+  --text-on-accent: light-dark(#ffffff, #ffffff);
 
   --bg-page: light-dark(#ffffff, #1a1a1f);
   --bg-footer: light-dark(#f6f6f8, #141418);
@@ -21,6 +22,9 @@
   --bg-active: light-dark(#d8daea, #3a3b49);
   --bg-selected: light-dark(#e6e8fc, #282d56);
   --bg-selected-hover: light-dark(#d9ddfa, #32386b);
+  --bg-accent: light-dark(#4b55d1, #4b55d1);
+  --bg-accent-hover: light-dark(#3f48bd, #5660da);
+  --bg-accent-active: light-dark(#353da8, #3f48bd);
   --bg-this-tab: light-dark(#faeed2, #382e19);
   --bg-this-tab-hover: light-dark(#f2e0b6, #463a20);
   --bg-argument: light-dark(#fbeaf2, #3a1f2d);
