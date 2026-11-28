@@ -6,10 +6,17 @@
 // copies, shows its Text view on a line when the List view asks, and lets the view shown ask before another is
 // shown in its place. It opens on the view chosen in Preferences, Preferences unless another was chosen. It
 // holds none of the views' logic.
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PopupSettingsView } from '../preferences';
 import { chromeMessage } from '../requests';
-import { settingsFragment, type SettingsView, type SwitchGuard } from '../settings/settings-view';
+import { openOptionsTab } from '../settings/open-options-tab';
+import {
+  settingsFragment,
+  type CaretLineRequest,
+  type SettingsExitHooks,
+  type SettingsView,
+  type SwitchGuard,
+} from '../settings/settings-view';
 import { enterOnView, SettingsNav } from '../settings/SettingsNav';
 import { SETTINGS_VIEWS, TEXT_VIEW } from '../settings/views';
 import '../icons.css';
@@ -19,17 +26,23 @@ import './popup-settings.css';
 interface PopupSettingsProps {
   /** The address of the tab the popup was opened on; undefined when Chrome granted none (E5). */
   tabUrl: string | undefined;
+  /** The popup's window and active tab, captured as the popup opened, for same-window *Open in tab* reuse. */
+  windowId: number | undefined;
+  tabId: number | undefined;
   /** The view the settings open on, as stored when they opened: a later choice shows the next time. */
   opensOn: PopupSettingsView;
+  /** Registers a pre-close hook for popup-closing Escape (e.g. flushing pending Text drafts). */
+  registerBeforeClose(hook: (() => Promise<boolean>) | null): void;
   /** Returns to search, or to the first-run state while the document is empty. */
   onBack(): void;
 }
 
-export function PopupSettings({ tabUrl, opensOn, onBack }: PopupSettingsProps) {
+export function PopupSettings({ tabUrl, windowId, tabId, opensOn, registerBeforeClose, onBack }: PopupSettingsProps) {
   const layout = useFitToViewport();
   const [shown, setShown] = useState<SettingsView>(() => SETTINGS_VIEWS.find((view) => view.id === opensOn) ?? SETTINGS_VIEWS[0]);
   // The line the Text view shows when the List view asked for it; showing another view drops it.
-  const [caretLine, setCaretLine] = useState<number>();
+  const caretId = useRef(0);
+  const [caretLine, setCaretLine] = useState<CaretLineRequest>();
   const [viewSays, setViewSays] = useState('Enter does nothing');
   const [focused, setFocused] = useState<'back' | 'open-in-tab' | SettingsView | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -40,6 +53,16 @@ export function PopupSettings({ tabUrl, opensOn, onBack }: PopupSettingsProps) {
   const guardSwitch = useCallback((guard: SwitchGuard | null) => {
     switchGuard.current = guard;
   }, []);
+  const exitHooks = useRef<SettingsExitHooks | null>(null);
+  const registerExitHooks = useCallback(
+    (hooks: SettingsExitHooks | null) => {
+      exitHooks.current = hooks;
+      registerBeforeClose(hooks?.beforeClose ?? null);
+    },
+    [registerBeforeClose],
+  );
+  useEffect(() => () => registerBeforeClose(null), [registerBeforeClose]);
+  const openingInTab = useRef(false);
 
   // The focus goes to the view's first control as it is shown, never to nothing (G32): while the view has none
   // yet, as the List view before its first read, and the control that had it went with the view left, as the
@@ -61,17 +84,26 @@ export function PopupSettings({ tabUrl, opensOn, onBack }: PopupSettingsProps) {
     else switchGuard.current.switching(view, proceed);
   };
   const showTextView = (line: number) => {
-    setCaretLine(line);
+    caretId.current += 1;
+    setCaretLine({ line, id: caretId.current });
     setShown(TEXT_VIEW);
   };
 
-  const openInTab = () => {
+  const openInTab = async () => {
+    if (openingInTab.current) return;
+    openingInTab.current = true;
     setMessage(null);
-    // A new tab with the view in its fragment; Chrome's own way to the options page reuses an open one,
-    // fragment and all. The tab takes the focus, so Chrome closes the popup.
-    chrome.tabs
-      .create({ url: chrome.runtime.getURL(`options.html${settingsFragment(shown.id)}`) })
-      .catch((error: unknown) => setMessage(`Settings did not open in a tab. Chrome said: ${chromeMessage(error)}`));
+    try {
+      const handoff = await exitHooks.current?.beforeOpenInTab?.();
+      if (handoff === false) return;
+      const fragment = settingsFragment(shown.id, shown.id === TEXT_VIEW.id ? handoff?.line : undefined);
+      await openOptionsTab(fragment, { windowId, activeTabId: tabId });
+      window.close();
+    } catch (error: unknown) {
+      setMessage(`Settings did not open in a tab. Chrome said: ${chromeMessage(error)}`);
+    } finally {
+      openingInTab.current = false;
+    }
   };
 
   const footer =
@@ -97,7 +129,7 @@ export function PopupSettings({ tabUrl, opensOn, onBack }: PopupSettingsProps) {
           className="icon-button open-in-tab"
           aria-label="Open in tab"
           title="Open in tab"
-          onClick={openInTab}
+          onClick={() => void openInTab()}
           onFocus={() => setFocused('open-in-tab')}
           onBlur={() => setFocused(null)}
         >
@@ -121,6 +153,7 @@ export function PopupSettings({ tabUrl, opensOn, onBack }: PopupSettingsProps) {
             caretLine={caretLine}
             showTextView={showTextView}
             guardSwitch={guardSwitch}
+            registerExitHooks={registerExitHooks}
           />
         </div>
       </div>

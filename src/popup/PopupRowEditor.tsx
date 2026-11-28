@@ -11,6 +11,7 @@ import type { Outcome } from '../line-changes/outcomes';
 import { RowEditor } from '../line-changes/RowEditor';
 import { COPY_TAB_URL_SAYS } from '../settings/copy-tab-url';
 import { CopyTabUrl } from '../settings/CopyTabUrl';
+import { openOptionsTab } from '../settings/open-options-tab';
 import { settingsFragment } from '../settings/settings-view';
 import { useFitToViewport } from './fit-to-viewport';
 import { MappingRowText, type MappingRow } from './Row';
@@ -26,6 +27,9 @@ interface PopupRowEditorProps {
   argument: string | null;
   /** The address of the tab the popup was opened on, which *Copy tab URL* copies; undefined when Chrome granted none. */
   tabUrl: string | undefined;
+  /** The popup's window and active tab, captured as the popup opened, for same-window *Open in text* reuse. */
+  windowId: number | undefined;
+  tabId: number | undefined;
   /** The notice of what is new, while it shows. */
   notice: Notice;
   onStored(outcome: Outcome): void;
@@ -33,14 +37,25 @@ interface PopupRowEditorProps {
   onBack(): void;
 }
 
-export function PopupRowEditor({ document, anchor, argument, tabUrl, notice, onStored, onEditInstead, onBack }: PopupRowEditorProps) {
+export function PopupRowEditor({ document, anchor, argument, tabUrl, windowId, tabId, notice, onStored, onEditInstead, onBack }: PopupRowEditorProps) {
   const layout = useFitToViewport();
   const nameField = useRef<HTMLInputElement>(null);
   const [enterSays, setEnterSays] = useState('Enter does nothing');
   const [copyFocused, setCopyFocused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [backFocused, setBackFocused] = useState(false);
+  const openingInText = useRef(false);
   const row = listedRow(anchor, argument);
+  const openInText = async (line: number): Promise<void> => {
+    if (openingInText.current) return;
+    openingInText.current = true;
+    try {
+      await openOptionsTab(settingsFragment('text', line), { windowId, activeTabId: tabId });
+      window.close();
+    } finally {
+      openingInText.current = false;
+    }
+  };
 
   return (
     <main className="popup" ref={layout.root}>
@@ -91,9 +106,4 @@ function listedRow(anchor: Anchor, argument: string | null): MappingRow | undefi
   const mapping = mappingOfLine(anchor.text);
   if (mapping === undefined) return undefined;
   return argument === null ? { group: 'all', mapping } : { group: 'argument', mapping, argument };
-}
-
-/** A new tab on the options page's Text view with the caret on `line`; the tab takes the focus, and Chrome closes the popup. */
-async function openInText(line: number): Promise<void> {
-  await chrome.tabs.create({ url: chrome.runtime.getURL(`options.html${settingsFragment('text', line)}`) });
 }

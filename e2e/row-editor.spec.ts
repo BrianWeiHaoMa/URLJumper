@@ -236,7 +236,7 @@ test('the keyboard reaches every control of the editor, the footer saying what E
     [editor.cancel, 'Enter closes the editor, storing nothing'],
     [editor.delete, 'Enter deletes line 4'],
     [editor.copyLink, 'Enter copies the link'],
-    [editor.openInText, 'Enter opens the Text view in a new tab at line 4'],
+    [editor.openInText, 'Enter opens the Text view in a tab at line 4'],
   ];
   for (const [control, says] of walk) {
     await popup.keyboard.press('Tab');
@@ -291,7 +291,7 @@ test('Open in text opens the Text view in a tab with the caret on the line where
   await extension.seedStorage({ mappings: `\\ Added\n\\ elsewhere\n${DOC}` });
   await expect(footer(popup)).toHaveText('Enter saves line 6');
   await editor.openInText.focus();
-  await expect(footer(popup)).toHaveText('Enter opens the Text view in a new tab at line 6');
+  await expect(footer(popup)).toHaveText('Enter opens the Text view in a tab at line 6');
   const opened = extension.context.waitForEvent('page', { predicate: (page) => page.url().startsWith(extension.url('options.html')) });
   await closingPopup(popup, () => popup.keyboard.press('Enter'));
   const options = await opened;

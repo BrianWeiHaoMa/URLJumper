@@ -3,9 +3,12 @@
 // jump resolution, and the single dirty-state check shared by TextView and Export.
 import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { documentErrors, type DocumentError } from '../document/grammar';
-import { textAreaCaretPosition, textAreaLineRange } from '../document/lines';
+import { storedLineAtTextAreaOffset, textAreaCaretPosition, textAreaLineRange } from '../document/lines';
+import { documentHolds, isDraft, type Draft } from '../draft';
+import { readMappings } from '../stored-document';
 import { COPY_TAB_URL_SAYS } from './copy-tab-url';
 import type { DraftKeeping } from './draft-keeping';
+import type { CaretLineRequest, SettingsExitHooks } from './settings-view';
 
 /** Debounce interval before live error revalidation runs while validation errors are shown. */
 export const LIVE_REVALIDATE_MS = 150;
@@ -73,6 +76,39 @@ export function currentCaretPosition(area: HTMLTextAreaElement): CaretPosition {
 /** Current 1-based line of the textarea's caret, reused by handoffs such as *Open in tab*. */
 export function currentTextAreaLine(area: HTMLTextAreaElement): number {
   return currentCaretPosition(area).line;
+}
+
+/** Single home for whether `area` still holds the clean stored document (matching stored-line coordinates). */
+export function isCleanEditorText(
+  area: Pick<HTMLTextAreaElement, 'value'>,
+  loadedText: string | null,
+  keeper: DraftKeeping | null,
+  storedText: string,
+): boolean {
+  return area.value === loadedText && !isTextDirty(keeper, storedText);
+}
+
+/** Active 1-based line in stored-document coordinates when clean (S14), else in textarea coordinates. */
+export function activeEditorLine(
+  area: Pick<HTMLTextAreaElement, 'value' | 'selectionStart'>,
+  loadedText: string | null,
+  keeper: DraftKeeping | null,
+  storedText: string,
+): number {
+  return isCleanEditorText(area, loadedText, keeper, storedText)
+    ? storedLineAtTextAreaOffset(storedText, area.selectionStart)
+    : textAreaCaretPosition(area.value, area.selectionStart).line;
+}
+
+/** Selects 1-based `line` using stored-document coordinates when clean (S14), else textarea coordinates. */
+export function selectEditorLine(
+  area: HTMLTextAreaElement,
+  line: number,
+  loadedText: string | null,
+  keeper: DraftKeeping | null,
+  storedText: string,
+) {
+  selectTextAreaLine(area, line, true, isCleanEditorText(area, loadedText, keeper, storedText) ? storedText : area.value);
 }
 
 /**
@@ -293,4 +329,106 @@ export function useTextEditorErgonomics({
     showErrorLine,
     discardOwnChanges,
   };
+}
+
+interface TextViewHandoffsOptions {
+  caretLine: CaretLineRequest | undefined;
+  appliedCaretId: RefObject<number>;
+  registerExitHooks?: (hooks: SettingsExitHooks | null) => void;
+  textArea: RefObject<HTMLTextAreaElement | null>;
+  keeping: RefObject<DraftKeeping | null>;
+  stored: RefObject<string>;
+  loadedText: RefObject<string | null>;
+  everLoaded: RefObject<boolean>;
+  mounted: RefObject<boolean>;
+  hasKeptOffer(): boolean;
+  hasBlockingQuestion(): boolean;
+  onForeignDraft(draft: Draft): void;
+  syncCaret(): void;
+}
+
+/**
+ * Owns TextView's popup exit hooks (`beforeOpenInTab`, `beforeClose`) and live `caretLine` request
+ * application, including checking for a foreign kept draft when a clean mounted TextView receives a
+ * navigation request.
+ */
+export function useTextViewHandoffs({
+  caretLine,
+  appliedCaretId,
+  registerExitHooks,
+  textArea,
+  keeping,
+  stored,
+  loadedText,
+  everLoaded,
+  mounted,
+  hasKeptOffer,
+  hasBlockingQuestion,
+  onForeignDraft,
+  syncCaret,
+}: TextViewHandoffsOptions) {
+  const pendingCaret = useRef<CaretLineRequest | null>(caretLine !== undefined && caretLine.id !== appliedCaretId.current ? caretLine : null);
+
+  const applyPendingCaret = (area: HTMLTextAreaElement): boolean => {
+    const req = pendingCaret.current;
+    if (req === null) return false;
+    appliedCaretId.current = req.id;
+    pendingCaret.current = null;
+    selectEditorLine(area, req.line, loadedText.current, keeping.current, stored.current);
+    syncCaret();
+    return true;
+  };
+
+  useEffect(() => {
+    if (caretLine === undefined || caretLine.id === appliedCaretId.current) return;
+    pendingCaret.current = caretLine;
+    const area = textArea.current;
+    if (area === null || !everLoaded.current || hasBlockingQuestion()) return;
+    if (!isCleanEditorText(area, loadedText.current, keeping.current, stored.current)) {
+      applyPendingCaret(area);
+      return;
+    }
+    let cancelled = false;
+    void chrome.storage.local.get(['mappings', 'draft']).then(
+      (items) => {
+        if (cancelled || !mounted.current || pendingCaret.current?.id !== caretLine.id) return;
+        const currentArea = textArea.current;
+        if (currentArea === null || hasBlockingQuestion()) return;
+        const storedText = readMappings(items.mappings);
+        const draft = isDraft(items.draft) ? items.draft : undefined;
+        if (draft !== undefined && !documentHolds(storedText, draft.text) && isCleanEditorText(currentArea, loadedText.current, keeping.current, storedText)) {
+          stored.current = storedText;
+          onForeignDraft(draft);
+          return;
+        }
+        applyPendingCaret(currentArea);
+      },
+      () => {
+        if (!cancelled && mounted.current && pendingCaret.current?.id === caretLine.id && textArea.current !== null && !hasBlockingQuestion()) {
+          applyPendingCaret(textArea.current);
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [caretLine]);
+
+  useEffect(() => {
+    registerExitHooks?.({
+      beforeOpenInTab: async () => {
+        await keeping.current?.flush();
+        const area = textArea.current;
+        if (area === null || !everLoaded.current || hasKeptOffer()) return {};
+        return { line: activeEditorLine(area, loadedText.current, keeping.current, stored.current) };
+      },
+      beforeClose: async () => {
+        await keeping.current?.flush();
+        return true;
+      },
+    });
+    return () => registerExitHooks?.(null);
+  }, [registerExitHooks]);
+
+  return { applyPendingCaret };
 }

@@ -7,15 +7,31 @@
 // ask before another is shown in its place (`guardSwitch`).
 import type { ComponentType } from 'react';
 
+/** A host's request to select 1-based `line` in the Text view; each accepted navigation carries a fresh `id`. */
+export interface CaretLineRequest {
+  line: number;
+  id: number;
+}
+
+/**
+ * Hooks the active settings view registers with the popup host before handing off to a tab or closing on
+ * Escape (G19, G31): each awaits any pending draft flush and can supply the active line or decline the exit.
+ */
+export interface SettingsExitHooks {
+  /** Runs before *Open in tab*; returns `{ line }` to hand off or `false` to cancel the handoff. */
+  beforeOpenInTab?(): Promise<{ line?: number } | false>;
+  /** Runs before popup-closing Escape; returns `false` to keep the popup open. */
+  beforeClose?(): Promise<boolean>;
+}
+
 export interface SettingsViewProps {
   /** Called with what Enter does where the focus is in the view, whenever that changes; the popup's footer says it (L2). */
   sayWhatEnterDoes?(text: string): void;
   /**
-   * On the options page opened at `#view=text&line=N`, or in either host after `showTextView(N)`, until another
-   * view is shown: N, the stored document's line the Text view puts the caret on, with the focus, as it first
-   * shows the document.
+   * On the options page at `#view=text&line=N`, or in either host after `showTextView(N)`: the line request
+   * the Text view applies once per `id`.
    */
-  caretLine?: number;
+  caretLine?: CaretLineRequest;
   /** Shows the host's own Text view with the caret on the stored document's line N, as `caretLine` says: the List view's *Fix in text*. */
   showTextView?(line: number): void;
   /**
@@ -36,6 +52,8 @@ export interface SettingsViewProps {
    * The Text view's asks before a switch to the List view over unsaved changes (G19).
    */
   guardSwitch?(guard: SwitchGuard | null): void;
+  /** Given by the popup host: the view registers hooks to run before *Open in tab* or popup-closing Escape. */
+  registerExitHooks?(hooks: SettingsExitHooks | null): void;
 }
 
 /** What a view asks before its host shows another view in its place (G19). */
@@ -46,10 +64,10 @@ export interface SwitchGuard {
    */
   mayAsk(to: SettingsView): boolean;
   /**
-   * The user chose to show `to`: the view calls `proceed`, which shows it, at once when it has nothing to ask,
-   * once the user answers to switch, or never, when they stay.
+   * The user chose to show `to`: the view calls `proceed` when the switch is accepted, or `decline` when the
+   * user stays or the switch fails so the host can restore its canonical fragment.
    */
-  switching(to: SettingsView, proceed: () => void): void;
+  switching(to: SettingsView, proceed: () => void, decline?: () => void): void;
 }
 
 export interface SettingsView {
@@ -79,4 +97,10 @@ export function lineInFragment(hash: string): number | undefined {
 /** The fragment that opens the options page on the view `id`, and for the Text view with its caret on `line` when given. */
 export function settingsFragment(id: string, line?: number): string {
   return `#${new URLSearchParams({ view: id, ...(line === undefined ? {} : { line: `${line}` }) })}`;
+}
+
+/** The parsed destination for an options-page fragment: `line` applies only when the target view is `text`. */
+export function settingsDestination<V extends { id: string }>(hash: string, views: readonly [V, ...V[]]): { view: V; line: number | undefined } {
+  const view = viewInFragment(hash, views);
+  return { view, line: view.id === 'text' ? lineInFragment(hash) : undefined };
 }

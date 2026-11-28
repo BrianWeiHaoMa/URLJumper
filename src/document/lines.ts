@@ -63,3 +63,19 @@ export function textAreaCaretPosition(text: string, offset: number): { line: num
   }
   return { line, column: clamped - lineStart + 1 };
 }
+
+/**
+ * The 1-based line number in stored `document` (where lone CR stays line content, F4/S14) corresponding to
+ * UTF-16 offset `offset` inside a clean text area holding `document`.
+ */
+export function storedLineAtTextAreaOffset(document: string, offset: number): number {
+  const lines = splitLines(document);
+  if (offset <= 0) return 1;
+  let start = 0;
+  for (const line of lines) {
+    const end = start + line.text.length;
+    if (offset <= end) return line.number;
+    start = end + 1;
+  }
+  return lines[lines.length - 1]!.number;
+}

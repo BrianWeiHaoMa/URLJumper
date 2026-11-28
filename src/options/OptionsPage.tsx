@@ -1,20 +1,37 @@
 // The full settings page, `options.html`, which Chrome opens in a tab of its own (G31; Composition, "Settings
 // views"): the same settings views as the popup's, listed from the one list, opened on the view its fragment
-// names (read once, as the page opens) with the Text view's caret on the line it names; it shows the Text view on
-// a line when the List view asks; the view shown may ask before another is shown in its place.
+// names with the Text view's caret on the line it names; it keeps `location.hash` synchronized with accepted
+// view switches (restoring the prior canonical hash when a guarded switch stays), handles live `hashchange`,
+// and applies each accepted line jump once on a mounted Text view.
 // Its header holds the title, then the list of views with, at their end, the view's own controls (the List view's
 // *Add mapping*, the Text view's *Import…* and *Export…*). It shows the stored theme live, as the popup does. It
 // holds none of the views' logic.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { followStoredTheme } from '../preferences';
-import { lineInFragment, viewInFragment, type SettingsView, type SwitchGuard } from '../settings/settings-view';
+import {
+  settingsDestination,
+  settingsFragment,
+  type CaretLineRequest,
+  type SettingsView,
+  type SwitchGuard,
+} from '../settings/settings-view';
 import { SettingsNav } from '../settings/SettingsNav';
 import { SETTINGS_VIEWS, TEXT_VIEW } from '../settings/views';
 
+type Destination = { view: SettingsView; line: number | undefined };
+
 export function OptionsPage() {
-  const [shown, setShown] = useState<SettingsView>(() => viewInFragment(location.hash, SETTINGS_VIEWS));
-  // The fragment's line is for the view the page opens on, as it opens: showing another view drops it.
-  const [caretLine, setCaretLine] = useState(() => lineInFragment(location.hash));
+  const initial = useRef<Destination | null>(null);
+  if (initial.current === null) initial.current = settingsDestination(location.hash, SETTINGS_VIEWS);
+  const [shown, setShown] = useState<SettingsView>(() => initial.current!.view);
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
+  const caretId = useRef(initial.current.line === undefined ? 0 : 1);
+  const [caretLine, setCaretLine] = useState<CaretLineRequest | undefined>(() =>
+    initial.current!.line === undefined ? undefined : { line: initial.current!.line, id: 1 },
+  );
+  // Last accepted canonical hash (kept untouched on initial mount so bare `options.html` stays bare until switched).
+  const currentHash = useRef(location.hash);
   // Where in the header the view shown puts its own controls, once drawn.
   const [viewControls, setViewControls] = useState<HTMLElement | null>(null);
   // What the view shown asks before another is shown in its place, as it registered it (G19).
@@ -31,20 +48,54 @@ export function OptionsPage() {
     if (document.activeElement === document.body) document.querySelector<HTMLElement>('.settings-nav [aria-current="page"]')?.focus();
   }, [shown]);
   useEffect(followStoredTheme, []);
-  const show = (view: SettingsView) => {
-    if (view === shown) return;
-    const proceed = () => {
+
+  const syncHash = (hash: string) => {
+    if (location.hash !== hash) history.replaceState(null, '', hash || location.pathname + location.search);
+  };
+
+  const requestDestination = (destination: Destination, source: 'nav' | 'hashchange') => {
+    const { view, line } = destination;
+    const canonical = settingsFragment(view.id, view.id === TEXT_VIEW.id ? line : undefined);
+    if (view === shownRef.current) {
+      currentHash.current = canonical;
+      syncHash(canonical);
+      if (view.id === TEXT_VIEW.id && line !== undefined) {
+        caretId.current += 1;
+        setCaretLine({ line, id: caretId.current });
+      }
+      return;
+    }
+    const priorHash = currentHash.current;
+    const accept = () => {
       switched.current = true;
-      setCaretLine(undefined);
+      currentHash.current = canonical;
+      syncHash(canonical);
+      if (view.id === TEXT_VIEW.id && line !== undefined) {
+        caretId.current += 1;
+        setCaretLine({ line, id: caretId.current });
+      } else setCaretLine(undefined);
       setShown(view);
     };
-    if (switchGuard.current === null) proceed();
-    else switchGuard.current.switching(view, proceed);
+    const decline = () => {
+      syncHash(currentHash.current);
+    };
+    if (switchGuard.current === null) accept();
+    else {
+      if (source === 'hashchange') syncHash(priorHash);
+      switchGuard.current.switching(view, accept, decline);
+    }
   };
-  const showTextView = (line: number) => {
-    setCaretLine(line);
-    setShown(TEXT_VIEW);
-  };
+  const requestRef = useRef(requestDestination);
+  requestRef.current = requestDestination;
+
+  useEffect(() => {
+    const onHashChange = () => requestRef.current(settingsDestination(location.hash, SETTINGS_VIEWS), 'hashchange');
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  const show = (view: SettingsView) => requestDestination({ view, line: undefined }, 'nav');
+  const showTextView = (line: number) => requestDestination({ view: TEXT_VIEW, line }, 'nav');
   const { View } = shown;
 
   return (

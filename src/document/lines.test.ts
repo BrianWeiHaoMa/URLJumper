@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { splitLines, textAreaCaretPosition, textAreaLineRange, textAreaLineStart } from './lines';
+import { splitLines, storedLineAtTextAreaOffset, textAreaCaretPosition, textAreaLineRange, textAreaLineStart } from './lines';
 
 const rejoin = (document: string) => splitLines(document).map(({ text, ending }) => text + ending).join('');
 
@@ -82,4 +82,24 @@ test('textAreaCaretPosition gives 1-based line and column clamped to the text', 
   expect(textAreaCaretPosition('abc\ndef', 6)).toEqual({ line: 2, column: 3 });
   expect(textAreaCaretPosition('abc\ndef', -5)).toEqual({ line: 1, column: 1 });
   expect(textAreaCaretPosition('abc\ndef', 999)).toEqual({ line: 2, column: 4 });
+});
+
+test('storedLineAtTextAreaOffset maps clean textarea offsets back to stored-document lines, keeping lone CR in its line', () => {
+  const crlf = 'a  https://a/\r\nbb  https://b/\r\ncc';
+  expect(storedLineAtTextAreaOffset(crlf, -1)).toBe(1);
+  expect(storedLineAtTextAreaOffset(crlf, 0)).toBe(1);
+  expect(storedLineAtTextAreaOffset(crlf, 13)).toBe(1);
+  expect(storedLineAtTextAreaOffset(crlf, 14)).toBe(2);
+  expect(storedLineAtTextAreaOffset(crlf, 28)).toBe(2);
+  expect(storedLineAtTextAreaOffset(crlf, 29)).toBe(3);
+  expect(storedLineAtTextAreaOffset(crlf, 999)).toBe(3);
+
+  const loneCr = 'x  https://x/\ry  https://y/\nlast  https://l/';
+  // Both parts around the lone CR belong to stored line 1; line 2 starts after the LF.
+  expect(storedLineAtTextAreaOffset(loneCr, 0)).toBe(1);
+  expect(storedLineAtTextAreaOffset(loneCr, 'x  https://x/\n'.length)).toBe(1);
+  expect(storedLineAtTextAreaOffset(loneCr, 'x  https://x/\ny  https://y/'.length)).toBe(1);
+  expect(storedLineAtTextAreaOffset(loneCr, 'x  https://x/\ny  https://y/\n'.length)).toBe(2);
+  expect(storedLineAtTextAreaOffset('a\r\r\nb', 'a\n\n'.length)).toBe(2);
+  expect(storedLineAtTextAreaOffset('', 0)).toBe(1);
 });

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { lineInFragment, settingsFragment, viewInFragment } from './settings-view';
+import { lineInFragment, settingsDestination, settingsFragment, viewInFragment } from './settings-view';
 
 const VIEWS: [{ id: string }, { id: string }] = [{ id: 'preferences' }, { id: 'text' }];
 
@@ -38,4 +38,10 @@ test('a line that is not decimal digits naming a number from 1 is no line', () =
   for (const hash of ['', '#view=text', '#view=text&line=', '#view=text&line=0', '#view=text&line=x', '#view=text&line=-3', '#view=text&line=+3', '#view=text&line=1e3', '#view=text&line=3.5', '#view=text&line= 3', '#view=text&line=%D9%A3']) {
     expect(lineInFragment(hash), hash).toBeUndefined();
   }
+});
+
+test('settingsDestination keeps line only for the text view and ignores extra fragment parameters', () => {
+  expect(settingsDestination('#view=text&line=4&jump=1', VIEWS)).toEqual({ view: VIEWS[1], line: 4 });
+  expect(settingsDestination('#view=preferences&line=4', VIEWS)).toEqual({ view: VIEWS[0], line: undefined });
+  expect(settingsDestination('#view=text', VIEWS)).toEqual({ view: VIEWS[1], line: undefined });
 });

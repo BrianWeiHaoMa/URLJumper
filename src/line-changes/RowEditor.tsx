@@ -456,7 +456,7 @@ function whatEnterDoes(focused: Control | null, { busy, stale, anchor, check, te
     case 'copy-note':
       return copySays(focused.slice('copy-'.length) as FieldName);
     case 'open':
-      return `Enter opens the Text view in a new tab at line ${textLine}`;
+      return `Enter opens the Text view in a tab at line ${textLine}`;
     case 'edit-instead':
       return `Enter edits line ${check.takenBy?.line ?? ''} instead`;
     case 'edit-again':

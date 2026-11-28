@@ -111,6 +111,11 @@ export function Popup() {
   // since a held Enter's repeats can arrive before the popup draws the pending state.
   const jumpPending = useRef(false);
   const loadExamplePending = useRef(false);
+  const beforeClose = useRef<(() => Promise<boolean>) | null>(null);
+  const registerBeforeClose = useCallback((hook: (() => Promise<boolean>) | null) => {
+    beforeClose.current = hook;
+  }, []);
+  const closing = useRef(false);
   const jump = async (row: MappingRow, mode: OpenMode) => {
     if (!ready || jumpPending.current || loadExamplePending.current) return;
     const request = jumpRequest(row, mode, state.opener);
@@ -167,7 +172,23 @@ export function Popup() {
     // A key that ends an input method's composition belongs to the composition.
     if (event.isComposing) return;
     if (event.key === 'Escape') {
-      if (!event.defaultPrevented && !loadExamplePending.current) window.close();
+      if (event.defaultPrevented || loadExamplePending.current || closing.current) return;
+      const hook = beforeClose.current;
+      if (hook === null) {
+        window.close();
+        return;
+      }
+      closing.current = true;
+      void hook().then(
+        (shouldClose) => {
+          closing.current = false;
+          if (shouldClose) window.close();
+        },
+        () => {
+          closing.current = false;
+          window.close();
+        },
+      );
     } else if (state.view.kind !== 'search') return;
     else if (isEditKey(event)) {
       const acted = firstRun ? null : selection.actedOn();
@@ -263,6 +284,8 @@ export function Popup() {
         anchor={state.view.anchor}
         argument={state.view.argument}
         tabUrl={state.opener?.url}
+        windowId={state.opener?.windowId}
+        tabId={state.opener?.tabId}
         notice={notice}
         onStored={(outcome) => dispatch({ kind: 'changed', outcome, now: Date.now() })}
         onEditInstead={(anchor) => dispatch({ kind: 'edit', anchor, argument: null })}
@@ -273,7 +296,18 @@ export function Popup() {
   }
 
   // Back to search as it was left, its list redrawn for any change made meanwhile (G27).
-  if (state.view.kind === 'settings') return <PopupSettings tabUrl={state.opener?.url} opensOn={state.stored!.popupSettingsView} onBack={() => dispatch({ kind: 'cancel' })} />;
+  if (state.view.kind === 'settings') {
+    return (
+      <PopupSettings
+        tabUrl={state.opener?.url}
+        windowId={state.opener?.windowId}
+        tabId={state.opener?.tabId}
+        opensOn={state.stored!.popupSettingsView}
+        registerBeforeClose={registerBeforeClose}
+        onBack={() => dispatch({ kind: 'cancel' })}
+      />
+    );
+  }
 
   const shownConfirmation = state.confirmed !== null && (
     <Confirmation
