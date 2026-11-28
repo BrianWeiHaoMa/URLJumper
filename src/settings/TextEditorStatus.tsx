@@ -1,6 +1,7 @@
 // The Text view's action bar, live caret readout, unsaved/imported indicator with conditional Discard changes,
 // status line, and failure alerts (G17, G19, G20, G21, G32, L2).
 import type { RefObject } from 'react';
+import { storageFailureText, type StorageFailure } from '../error-messages';
 import { CopyTabUrl } from './CopyTabUrl';
 import { dirtyLabel, outcomeText, saveShortcutTitle, type CaretPosition, type Focused, type Outcome } from './text-editor';
 
@@ -15,10 +16,10 @@ interface TextEditorStatusProps {
   importedFileName: string | null;
   discarding: boolean;
   onDiscard(): void;
-  discardFailure: string | null;
+  discardFailure: StorageFailure | null;
   saving: boolean;
   outcome: Outcome | null;
-  notKept: string | null;
+  notKept: StorageFailure | null;
   onFocus(control: Focused): void;
 }
 
@@ -76,7 +77,7 @@ export function TextEditorStatus({
       )}
       {discardFailure !== null && (
         <p className="settings-alert" role="alert">
-          Could not discard unsaved changes. Chrome said: {discardFailure}
+          {storageFailureText(discardFailure, 'Could not discard unsaved changes.', 'URLJumper did not get a reply, so it cannot tell whether your unsaved changes were discarded.')}
         </p>
       )}
       <p className="text-view-status" role="status">
@@ -84,7 +85,11 @@ export function TextEditorStatus({
       </p>
       {notKept !== null && (
         <p className="settings-alert" role="alert">
-          Your unsaved text is not kept for later, so it is lost if this view closes; it is still here to save. Chrome said: {notKept}
+          {storageFailureText(
+            notKept,
+            'Your unsaved text is not kept for later, so it is lost if this view closes; it is still here to save.',
+            'URLJumper did not get a reply while keeping your unsaved text, so it may be lost if this view closes; it is still here to save.',
+          )}
         </p>
       )}
     </>

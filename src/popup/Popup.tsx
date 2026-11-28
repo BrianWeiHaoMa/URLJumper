@@ -46,6 +46,7 @@ import { PopupRowEditor } from './PopupRowEditor';
 import { PopupSettings, SettingsGear } from './PopupSettings';
 import { Row, rowId, type MappingRow } from './Row';
 import { RowPencils } from './RowPencils';
+import { SearchEmptyState } from './SearchEmptyState';
 import { isBackgroundModifier, isPageKey, useListWheel } from './search-navigation';
 import { useSelectionInView } from './selection-in-view';
 import { useFitToViewport } from './fit-to-viewport';
@@ -112,9 +113,10 @@ export function Popup() {
   const closing = useRef(false);
   const jump = async (row: MappingRow, mode: OpenMode, active = true) => {
     if (!ready || jumpPending.current || loadExamplePending.current) return;
+    const { name } = row.mapping;
     const request = jumpRequest(row, mode, state.opener, active);
     if (request === undefined) {
-      dispatch({ kind: 'message', message: 'Not opened: Chrome did not say which tab this popup was opened on.' });
+      dispatch({ kind: 'message', message: `Could not open "${name}": Chrome did not say which tab this popup was opened on.` });
       return;
     }
     jumpPending.current = true;
@@ -127,7 +129,7 @@ export function Popup() {
       return;
     }
     jumpPending.current = false;
-    dispatch({ kind: 'jump-refused', message: notOpened(reply) });
+    dispatch({ kind: 'jump-refused', message: notOpened(reply, name) });
   };
 
   // Coordinated at Popup lifetime so FirstRun navigation waits while load-example is in flight and the
@@ -244,10 +246,9 @@ export function Popup() {
 
   const storedDocument = state.stored?.document;
   const pageUrl = state.opener?.url;
-  const thisPageMatch = useMemo(
-    () => (storedDocument === undefined || pageUrl === undefined ? undefined : pageMatch(readDocument(storedDocument).mappings, pageUrl)),
-    [storedDocument, pageUrl],
-  );
+  const read = useMemo(() => (storedDocument === undefined ? undefined : readDocument(storedDocument)), [storedDocument]);
+  const thisPageMatch = useMemo(() => (read === undefined || pageUrl === undefined ? undefined : pageMatch(read.mappings, pageUrl)), [read, pageUrl]);
+  const unreadableCount = useMemo(() => (read === undefined ? 0 : read.lines.filter((line) => line.kind === 'unreadable').length), [read]);
   const thisPage = thisPageMatch?.mapping;
   const { list } = state;
   const shown = list.rows.slice(list.top, list.top + WINDOW_ROWS);
@@ -262,14 +263,15 @@ export function Popup() {
   // between search and the first run. An Undo still offered there takes it back, also from the search box,
   // which takes the focus as search is drawn again, so the footer's word for Undo stays true (L2). Keyed to
   // what can go, not run on every render: the accessibility pass blurs each control on purpose.
+  const showEmpty = ready && !firstRun && !state.jumping && list.rows.length === 0 && !isEmptyDocument(state.stored!.document);
   const editControls = state.view.kind === 'search' ? editControlsOf(shown, thisPage) : '';
   useLayoutEffect(() => {
     if (state.focused === 'undo' && offersUndo(state.confirmed)) confirmation.current?.querySelector('button')?.focus();
     else if (document.activeElement === document.body) {
       (firstRun ? namePage : searchBox).current?.focus();
-      if (typeof state.focused === 'object' && state.focused !== null) dispatch({ kind: 'focused', focused: null });
+      if (state.focused !== null) dispatch({ kind: 'focused', focused: null });
     }
-  }, [state.confirmed, firstRun, editControls]);
+  }, [state.confirmed, firstRun, showEmpty, editControls]);
 
   if (state.view.kind === 'name' && state.stored !== undefined) {
     const nameView = state.view;
@@ -420,6 +422,14 @@ export function Popup() {
             <p className="message" role="alert">
               {state.message}
             </p>
+          )}
+          {showEmpty && (
+            <SearchEmptyState
+              unreadableCount={unreadableCount}
+              onNamePage={() => openForm('')}
+              onSettings={openSettings}
+              onFocusChange={(control) => dispatch({ kind: 'focused', focused: control })}
+            />
           )}
           {list.rows.length > 0 && (
             <div className="rows-area">

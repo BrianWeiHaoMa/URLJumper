@@ -124,7 +124,7 @@ test('every error is listed in line order, each naming its line, and the first o
   await expect(view.status).toHaveText('Not saved: 3 errors');
   await expect(view.errors).toHaveText([
     'Line 2: expected a name and a URL',
-    'Line 5: expected a URL that begins with a scheme, such as https:',
+    'Line 5: expected a URL that starts with a web address prefix such as https:',
     'Line 9: expected a name of its own, but line 1 has this name',
   ]);
   await expect(view.area).toHaveValue(draft);

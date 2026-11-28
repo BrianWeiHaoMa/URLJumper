@@ -9,7 +9,7 @@ import { readMappings, readUsage } from '../stored-document';
 
 export async function jump(request: JumpRequest): Promise<JumpReply> {
   const url = fillArgument(request.url, request.argument ?? '');
-  if (url === undefined) return { kind: 'failed', message: 'This address is longer than Chrome opens.' };
+  if (url === undefined) return { kind: 'failed', message: 'This address is longer than Chrome opens.', by: 'urljumper' };
 
   try {
     // In the window the user acted in: by now another window may have the focus.

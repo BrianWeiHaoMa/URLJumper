@@ -38,5 +38,9 @@ const ENTER_ON: Record<NoticeControl, string> = {
 export function footerWithNotice(viewFooter: string, notice: { shown: boolean; focused: NoticeControl | null }): string {
   if (!notice.shown) return viewFooter;
   if (notice.focused !== null) return ENTER_ON[notice.focused];
+  if (/^[^·]+ · Enter does nothing until .+$/.test(viewFooter)) {
+    return viewFooter.replace(/ · Enter does nothing until .+$/, ' · Enter only closes the notice');
+  }
+  if (/^Enter does nothing until .+$/.test(viewFooter)) return 'Enter only closes the notice';
   return viewFooter.replace('Enter does nothing', 'Enter only closes the notice');
 }

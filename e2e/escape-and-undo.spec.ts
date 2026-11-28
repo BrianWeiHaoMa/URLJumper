@@ -232,7 +232,7 @@ test.describe('Docked Undo, Delete focus, repeat/aria-disabled guards, and uncha
     const conf = lineConfirmation(popup);
     await expect(conf.text).toHaveText('Removed "wiki" from line 10');
     await expect(conf.undo).toBeFocused();
-    await expect(footer(popup)).toHaveText('Enter undoes the removal, putting the line back');
+    await expect(footer(popup)).toHaveText('Enter puts the removed line back');
     await checkFitAndAccessibility(popup);
 
     // Row Y-positions at scrollTop === 0 stay identical while confirmation is docked below .rows-area.
@@ -262,7 +262,7 @@ test.describe('Docked Undo, Delete focus, repeat/aria-disabled guards, and uncha
     await soloEditor.delete.click();
     await expect(popup.getByRole('heading', { name: 'No mappings yet' })).toBeVisible();
     await expect(conf.undo).toBeFocused();
-    await expect(footer(popup)).toHaveText('Enter undoes the removal, putting the line back');
+    await expect(footer(popup)).toHaveText('Enter puts the removed line back');
     await checkFitAndAccessibility(popup);
     await popup.keyboard.type('x');
     await expect(conf.undo).toBeFocused();

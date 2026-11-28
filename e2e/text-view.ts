@@ -62,7 +62,7 @@ export type TextViewOpening = 'editable' | 'offering';
 
 /** Opens the popup's settings by the gear, in search or the first run, and shows the Text view once it holds the stored document or offers a kept draft. */
 export async function textViewInPopup(popup: Page, opening: TextViewOpening = 'editable'): Promise<TextView> {
-  await popup.getByRole('button', { name: 'Settings' }).click();
+  await popup.getByRole('button', { name: 'Settings', exact: true }).click();
   await popup.getByRole('navigation', { name: 'Settings views' }).getByRole('button', { name: 'Text' }).click();
   const view = textView(popup);
   await opened(view, opening);

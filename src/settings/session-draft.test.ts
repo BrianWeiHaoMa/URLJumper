@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Draft, DraftName } from '../draft';
+import type { StorageFailure } from '../error-messages';
 import type { Request } from '../requests';
 import { keepDraft } from './draft-keeping';
 import {
@@ -83,7 +84,7 @@ describe('session-draft ownership and auto-resume rules', () => {
       runtime: { sendMessage: (request: Request) => new Promise((answer) => sent.push({ request, answer })) },
     });
     try {
-      const notKeptMessages: (string | null)[] = [];
+      const notKeptMessages: (StorageFailure | null)[] = [];
       const keptNames: (DraftName | null)[] = [];
       const keeper = keepDraft(
         (message) => notKeptMessages.push(message),
@@ -94,7 +95,7 @@ describe('session-draft ownership and auto-resume rules', () => {
       await vi.advanceTimersByTimeAsync(300);
       sent[0]!.answer({ kind: 'storage-failed', message: 'Quota exceeded' });
       await vi.advanceTimersByTimeAsync(0);
-      expect(notKeptMessages.at(-1)).toBe('Quota exceeded');
+      expect(notKeptMessages.at(-1)).toEqual({ message: 'Quota exceeded' });
 
       const adopted = sampleDraft({ view: 'popup-view', number: 4 });
       keeper.holds(adopted);

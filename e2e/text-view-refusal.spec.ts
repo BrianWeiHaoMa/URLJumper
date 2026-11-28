@@ -268,7 +268,7 @@ test('a Save that gets no reply says so and keeps the text: stopped before its w
   const wake = () => other.send({ kind: 'load-example' });
   const { popup } = await popupOnNewPage(extension, site);
   const view = await textViewInPopup(popup);
-  const noReply = /^Not saved: your text is kept as you typed it\. Chrome said: /;
+  const noReply = /^URLJumper did not get a reply, so your save may or may not have finished; your text is still here\.$/;
 
   await typeAtEnd(view, 'b  https://b/\n');
   const first = `${stored}b  https://b/\n`;

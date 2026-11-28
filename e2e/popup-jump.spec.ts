@@ -216,11 +216,11 @@ for (const order of ['document', 'smart'] as const) {
     const tabs = await extension.tabUrls();
     await popup.keyboard.press('Enter');
     const message = popup.getByRole('alert');
-    await expect(message).toHaveText("Not opened. Chrome said: I'm sorry. I'm afraid I can't do that.");
+    await expect(message).toHaveText('Could not open "crash". Chrome said: I\'m sorry. I\'m afraid I can\'t do that.');
     // A refused navigation never records a use (G26), so Smart order does not promote crash.
     expect('usage' in (await extension.readStorage())).toBe(false);
     await expect.poll(() => names(popup)).toEqual(['cat', 'crash']);
-    await expect(message).toHaveText("Not opened. Chrome said: I'm sorry. I'm afraid I can't do that.");
+    await expect(message).toHaveText('Could not open "crash". Chrome said: I\'m sorry. I\'m afraid I can\'t do that.');
     await expect(popup.getByRole('combobox')).toHaveValue('c');
     // A later change of storage redraws the list again, and the message stays.
     const stored = await extension.readStorage();
@@ -228,7 +228,7 @@ for (const order of ['document', 'smart'] as const) {
     await expect.poll(() => names(popup)).toEqual(['cat', 'crash']);
     await expect(popup.getByRole('option')).toHaveCount(2);
     await popup.waitForTimeout(300);
-    await expect(message).toHaveText("Not opened. Chrome said: I'm sorry. I'm afraid I can't do that.");
+    await expect(message).toHaveText('Could not open "crash". Chrome said: I\'m sorry. I\'m afraid I can\'t do that.');
     expect(await extension.tabUrls()).toEqual(tabs);
     expect(await extension.openPopups()).toBe(1);
     await checkFitAndAccessibility(popup);
@@ -248,7 +248,7 @@ test('a long refusal never hides the selected row, and Enter opens the selected 
   for (let i = 0; i < 6; i++) await popup.keyboard.press('ArrowDown');
   await expect(selectedRowName(popup)).toHaveText('m7');
   await popup.keyboard.press('Enter');
-  await expect(popup.getByRole('alert')).toContainText('Not opened. Chrome said: ');
+  await expect(popup.getByRole('alert')).toContainText('Could not open "m7". Chrome said: ');
   const selectedInView = () =>
     popup.evaluate((selected) => {
       const view = document.querySelector('.view')!.getBoundingClientRect();
@@ -385,7 +385,7 @@ for (const gesture of ['click', 'Enter'] as const) {
     });
     const before = new Set(extension.context.pages());
     await popup.getByRole('option').first().click();
-    await expect(footer(popup)).toHaveText('Opening · Enter only closes the notice until it opens');
+    await expect(footer(popup)).toHaveText('Opening · Enter only closes the notice');
     await open.focus();
     await expect(footer(popup)).toHaveText("Enter opens what's new in a new tab");
     await checkFitAndAccessibility(popup);

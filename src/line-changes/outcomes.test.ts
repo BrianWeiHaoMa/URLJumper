@@ -58,7 +58,7 @@ describe('each stored change offers the inverse request as its Undo, built from 
     expect(loaded).toEqual({ kind: 'loaded-example', count: 7, undo: { kind: 'undo', act: 'unload-example', former: ' \n\t' } });
     expect(confirmationText(loaded)).toBe('Loaded 7 example mappings');
     if ('undo' in loaded) expect(undoLabel(loaded)).toBe('Undo loading example mappings');
-    expect(undoFooter(loaded, false)).toBe('Enter undoes loading example mappings');
+    expect(undoFooter(loaded, false)).toBe('Enter removes the example mappings');
     expect(undoFooter(loaded, true)).toBe('Undoing · Enter does nothing until it is stored');
     expect(offersUndo({ id: 1, outcome: loaded })).toBe(true);
 
@@ -114,10 +114,15 @@ describe('an Undo that stored nothing says why and offers nothing (G15, G21)', (
   const refused = (request: UndoRequest, reply: UndoReply) => confirmationText(outcomeOfUndo(request, reply));
   const stale: UndoReply = { kind: 'stale', document: '' };
 
-  test('Chrome refused to store', () => {
+  test('Chrome refused to store, vs worker reply lost', () => {
     const outcome = outcomeOfUndo({ kind: 'undo', act: 'remove', line: 4, text: LINE }, { kind: 'storage-failed', message: 'quota' });
     expect(outcome).toEqual({ kind: 'refused', message: 'Not undone: nothing was stored. Chrome said: quota' });
     expect(offersUndo({ id: 1, outcome })).toBe(false);
+    const lost = outcomeOfUndo({ kind: 'undo', act: 'remove', line: 4, text: LINE }, { kind: 'storage-failed', message: "URLJumper's service worker did not reply.", noReply: true });
+    expect(lost).toEqual({
+      kind: 'refused',
+      message: 'URLJumper did not get a reply, so it cannot tell whether the change was undone.',
+    });
   });
 
   test('the line is not as the change left it', () => {
@@ -138,13 +143,13 @@ describe('an Undo that stored nothing says why and offers nothing (G15, G21)', (
 describe('the confirmation names the name and the line (L2), and its Undo says what it undoes', () => {
   const undo: UndoRequest = { kind: 'undo', act: 'remove', line: 1, text: LINE };
   const cases: [Outcome, string, string, string][] = [
-    [{ kind: 'saved', name: 'a b', line: 3, undo, headingMissing: false }, 'Saved "a b" as line 3', 'Undo saving "a b"', 'Enter undoes the save, removing its line'],
-    [{ kind: 'rewritten', name: 'a b', line: 3, undo }, 'Changed "a b" on line 3', 'Undo changing "a b"', 'Enter undoes the change, restoring the line as it was'],
-    [{ kind: 'restored', name: 'a b', line: 3, undo }, 'Changed "a b" back on line 3', 'Undo changing back "a b"', 'Enter undoes changing the line back, changing it again'],
-    [{ kind: 'removed', name: 'a b', line: 3, undo }, 'Removed "a b" from line 3', 'Undo removing "a b"', 'Enter undoes the removal, putting the line back'],
-    [{ kind: 'put-back', name: 'a b', line: 3, undo }, 'Put "a b" back as line 3', 'Undo putting back "a b"', 'Enter undoes putting the line back, removing it again'],
-    [{ kind: 'moved', name: 'a b', line: 3, undo }, 'Moved "a b" to line 3', 'Undo moving "a b"', 'Enter undoes the move, moving the line back'],
-    [{ kind: 'moved-back', name: 'a b', line: 3, undo }, 'Moved "a b" back to line 3', 'Undo moving back "a b"', 'Enter undoes moving the line back, moving it again'],
+    [{ kind: 'saved', name: 'a b', line: 3, undo, headingMissing: false }, 'Saved "a b" as line 3', 'Undo saving "a b"', 'Enter removes the saved line'],
+    [{ kind: 'rewritten', name: 'a b', line: 3, undo }, 'Changed "a b" on line 3', 'Undo changing "a b"', 'Enter restores the line as it was'],
+    [{ kind: 'restored', name: 'a b', line: 3, undo }, 'Changed "a b" back on line 3', 'Undo changing back "a b"', 'Enter reapplies your change to the line'],
+    [{ kind: 'removed', name: 'a b', line: 3, undo }, 'Removed "a b" from line 3', 'Undo removing "a b"', 'Enter puts the removed line back'],
+    [{ kind: 'put-back', name: 'a b', line: 3, undo }, 'Put "a b" back as line 3', 'Undo putting back "a b"', 'Enter removes the line again'],
+    [{ kind: 'moved', name: 'a b', line: 3, undo }, 'Moved "a b" to line 3', 'Undo moving "a b"', 'Enter moves the line back'],
+    [{ kind: 'moved-back', name: 'a b', line: 3, undo }, 'Moved "a b" back to line 3', 'Undo moving back "a b"', 'Enter moves the line again'],
   ];
   for (const [outcome, text, label, footer] of cases) {
     test(outcome.kind, () => {

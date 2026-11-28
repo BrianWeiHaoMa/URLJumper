@@ -8,7 +8,7 @@ import { checkAccessibilityInBothSchemes, checkFit, checkFitAndAccessibility, cl
 const DOC = 'mail  https://mail.example.com/\ncal  https://cal.example.com/\n';
 
 const footer = (popup: Page) => popup.locator('footer');
-const gear = (popup: Page) => popup.getByRole('button', { name: 'Settings' });
+const gear = (popup: Page) => popup.getByRole('button', { name: 'Settings', exact: true });
 const back = (popup: Page) => popup.getByRole('button', { name: 'Back' });
 const openInTab = (popup: Page) => popup.getByRole('button', { name: 'Open in tab' });
 const viewButton = (popup: Page) => popup.getByRole('navigation', { name: 'Settings views' }).getByRole('button', { name: 'Preferences' });

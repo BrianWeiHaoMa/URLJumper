@@ -18,10 +18,11 @@ import { pageMatch } from '../document/page-mapping';
 import { findSection, namedSections, type HeadingIdentity } from '../document/sections';
 import { checkMapping, fieldProblems, type FieldProblem } from '../document/validation';
 import { useEscape } from '../escape';
+import { storageFailureText } from '../error-messages';
 import { send, type InsertReply } from '../requests';
 import { copiedFieldOf, useCopyFeedback, type CopyFeedback } from './copy-feedback';
 import { useTextLine } from './field-line';
-import { editInsteadText, fieldProblemText, refusedValuesText, takenNameText } from './field-problems';
+import { editInsteadText, fieldProblemText, refusedValuesText, takenNameText, urlWarning } from './field-problems';
 import { copySays, fieldCopyId, MappingFieldsGroup, type FieldName } from './MappingField';
 import { insertedOutcome, type Outcome } from './outcomes';
 import { SectionChoice, sectionOptionLabels, type SectionOption } from './SectionChoice';
@@ -142,6 +143,7 @@ export function NameForm({
   const urlPristineEmpty = !attempted && !touched.url && url === '';
   const nameProblemVisible = problems.name !== null && !namePristineEmpty ? problems.name : null;
   const urlProblemVisible = problems.url !== null && !urlPristineEmpty ? problems.url : null;
+  const warning = urlProblemVisible === null ? urlWarning(url) : null;
   const visibleProblems = [nameProblemVisible, urlProblemVisible, problems.note].filter((problem): problem is FieldProblem => problem !== null);
   const nextLine = point.after + 1;
   const problemParts = useMemo(
@@ -355,6 +357,11 @@ export function NameForm({
           </pre>
         )}
       </div>
+      {warning !== null && (
+        <p className="form-warning" role="status">
+          {warning}
+        </p>
+      )}
       <p id="name-form-problem" className="form-problem" aria-live="polite">
         {refusal !== null ? (
           <span id={refusalId}>{refusal.text}</span>
@@ -457,5 +464,7 @@ function useOverflowTabIndex(ref: RefObject<HTMLElement | null>, content: string
 }
 
 function refusalText(reply: Exclude<InsertReply, { kind: 'applied' }>, line: number, url: string): string {
-  return reply.kind === 'storage-failed' ? `Not saved. Chrome said: ${reply.message}` : refusedValuesText(reply, line, url);
+  return reply.kind === 'storage-failed'
+    ? storageFailureText(reply, 'Not saved.', 'URLJumper did not get a reply, so it cannot tell whether this mapping was saved.')
+    : refusedValuesText(reply, line, url);
 }

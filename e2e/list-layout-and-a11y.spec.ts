@@ -326,7 +326,7 @@ test('NameForm and RowEditor wire per-field aria-describedby and announced RowEd
   await expect(form.url).toHaveAttribute('aria-invalid', 'true');
   await expect(form.note).toHaveAttribute('aria-invalid', 'false');
   expect(await describedByText(form.name)).toBe('Line 1 already has the name "mail".');
-  expect(await describedByText(form.url)).toBe('Line 3: a URL must begin with a scheme, such as https:');
+  expect(await describedByText(form.url)).toBe('Line 3: a URL must start with a web address prefix such as https:');
   expect(await describedByText(form.note)).toBeNull();
 
   // Fix URL -> only Name is described; URL and Note have no aria-describedby.

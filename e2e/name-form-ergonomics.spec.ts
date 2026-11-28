@@ -414,7 +414,7 @@ test('entering an invalid URL while Name is untouched empty marks URL invalid wi
   await expect(addForm.url).toHaveAttribute('aria-invalid', 'true');
   expect(await addForm.url.evaluate((el) => getComputedStyle(el).borderColor)).toBe(addAlertColor);
   await expect(addForm.save).toHaveAttribute('aria-disabled', 'true');
-  await expect(addForm.problem).toHaveText('Line 2: a URL must begin with a scheme, such as https:');
+  await expect(addForm.problem).toHaveText('Line 2: a URL must start with a web address prefix such as https:');
   await addForm.url.fill('');
   await expect(addForm.name).toHaveAttribute('aria-invalid', 'false');
   await expect(addForm.url).toHaveAttribute('aria-invalid', 'true');

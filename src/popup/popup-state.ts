@@ -9,6 +9,7 @@ import type { Mapping } from '../document/grammar';
 import type { SearchOrder, SearchRow } from '../document/search';
 import type { Usage } from '../document/score';
 import type { OpenMode } from '../open-intent';
+import { jumpFailureText, storageFailureText } from '../error-messages';
 import type { PopupSettingsView, Theme } from '../preferences';
 import type { JumpReply, JumpRequest, LoadExampleReply } from '../requests';
 import type { NameFormDraft, NameSubject } from '../line-changes/NameForm';
@@ -311,14 +312,17 @@ export function jumpRequest(row: MappingRow, mode: OpenMode, opener: Opener | un
   return { kind: 'jump', name, url, argument, mode, tabId: opener.tabId };
 }
 
-export function notOpened(reply: Exclude<JumpReply, { kind: 'opened' }>): string {
-  if (reply.kind === 'failed') return `Not opened. Chrome said: ${reply.message}`;
-  return `Not opened, because URLJumper could not save this use of it. Chrome said: ${reply.message}`;
+export function notOpened(reply: Exclude<JumpReply, { kind: 'opened' }>, name: string): string {
+  return jumpFailureText(reply, name);
 }
 
 export function notLoadedExample(reply: Exclude<LoadExampleReply, { kind: 'applied' }>): string {
   if (reply.kind === 'not-empty') return 'The example mappings were not loaded: the document is no longer empty.';
-  return `The example mappings were not loaded: nothing was stored. Chrome said: ${reply.message}`;
+  return storageFailureText(
+    reply,
+    'The example mappings were not loaded: nothing was stored.',
+    'URLJumper did not get a reply, so it cannot tell whether the example mappings were loaded.',
+  );
 }
 
 /** What tells the pencils of search apart, the window's and *This page is*'s, so a change of them is seen. */

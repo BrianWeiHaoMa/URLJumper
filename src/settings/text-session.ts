@@ -2,6 +2,7 @@
 // `beforeunload` warning for known unkept edits (G18, G19, G31, E4).
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { documentHolds, isDraft, isNamed, type Draft } from '../draft';
+import type { StorageFailure } from '../error-messages';
 import { readMappings } from '../stored-document';
 import { draftRequestsAnswered, type DraftKeeping } from './draft-keeping';
 import type { UnkeptExitReason } from './ExitQuestion';
@@ -39,7 +40,7 @@ interface TextViewHandoffsOptions {
   stored: RefObject<string>;
   base: RefObject<string>;
   loadedText: RefObject<string | null>;
-  notKeptNow: RefObject<string | null>;
+  notKeptNow: RefObject<StorageFailure | null>;
   everLoaded: RefObject<boolean>;
   mounted: RefObject<boolean>;
   hasKeptOffer(): boolean;
@@ -362,7 +363,7 @@ export function useTextViewHandoffs({
             return;
           }
           if (notKeptNow.current !== null) {
-            openUnkeptExit({ kind: 'not-kept', message: notKeptNow.current }, proceed, decline);
+            openUnkeptExit({ kind: 'not-kept', failure: notKeptNow.current }, proceed, decline);
             return;
           }
           proceed();
@@ -379,7 +380,7 @@ export function useTextViewHandoffs({
       exiting.current = false;
       if (!mounted.current) return false;
       if (keeping.current?.unsaved(stored.current) && notKeptNow.current !== null) {
-        openUnkeptExit({ kind: 'not-kept', message: notKeptNow.current }, proceed);
+        openUnkeptExit({ kind: 'not-kept', failure: notKeptNow.current }, proceed);
         return false;
       }
       return true;
@@ -395,7 +396,7 @@ export function useTextViewHandoffs({
         const line = activeEditorLine(area, loadedText.current, keeping.current, stored.current);
         if (keeping.current?.unsaved(stored.current)) {
           if (notKeptNow.current !== null) {
-            openUnkeptExit({ kind: 'not-kept', message: notKeptNow.current }, () => proceedWithoutDraft(line));
+            openUnkeptExit({ kind: 'not-kept', failure: notKeptNow.current }, () => proceedWithoutDraft(line));
             return false;
           }
           const ownName = keeping.current.keptName();

@@ -1,8 +1,9 @@
 // Prompts for unkept-draft exits (when Chrome could not keep the draft or a newer view superseded it before
 // *Open in tab*) and for a dirty reused OptionsPage TextView receiving a different popup draft (G18, G19, L2).
 import { useEffect, useId, useRef, useState } from 'react';
+import { storageFailureText, type StorageFailure } from '../error-messages';
 
-export type UnkeptExitReason = { kind: 'not-kept'; message: string } | { kind: 'superseded' };
+export type UnkeptExitReason = { kind: 'not-kept'; failure: StorageFailure } | { kind: 'superseded' };
 
 interface UnkeptExitQuestionProps {
   reason: UnkeptExitReason;
@@ -32,7 +33,11 @@ export function UnkeptExitQuestion({ reason, onStay, onLeave, onSayEnter }: Unke
       </h2>
       <p className="settings-text">
         {reason.kind === 'not-kept'
-          ? `Chrome did not keep your unsaved text, so leaving loses it. Chrome said: ${reason.message}`
+          ? storageFailureText(
+              reason.failure,
+              'Chrome did not keep your unsaved text, so leaving loses it.',
+              'URLJumper did not get a reply while keeping your unsaved text, so leaving may lose it.',
+            )
           : "Another view kept a newer unsaved draft, so opening in a tab will drop this popup's unsaved text."}
       </p>
       <div className="settings-action">

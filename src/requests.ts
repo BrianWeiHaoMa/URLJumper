@@ -128,13 +128,13 @@ export type Request =
   | DraftSetRequest
   | DraftDiscardRequest;
 
-/** Chrome refused to store; nothing of the request was stored. */
-export type StorageFailed = { kind: 'storage-failed'; message: string };
+/** Chrome refused to store, or the service worker's reply was lost (`noReply: true`, so the write may have landed). */
+export type StorageFailed = { kind: 'storage-failed'; message: string; noReply?: true };
 
 export type JumpReply =
   | { kind: 'opened' }
-  /** Chrome refused the navigation, or the address is longer than Chrome opens. */
-  | { kind: 'failed'; message: string }
+  /** Chrome refused the navigation, or URLJumper's own length check refused it (`by: 'urljumper'`). */
+  | { kind: 'failed'; message: string; by?: 'urljumper' }
   | StorageFailed;
 
 /** `done` whether or not the record was still there to remove. */
@@ -266,9 +266,9 @@ export async function send<R extends Request>(request: R): Promise<ReplyTo<R>> {
   try {
     reply = await chrome.runtime.sendMessage(request);
   } catch (error) {
-    return { kind: 'storage-failed', message: chromeMessage(error) } as ReplyTo<R>;
+    return { kind: 'storage-failed', message: chromeMessage(error), noReply: true } as ReplyTo<R>;
   }
-  return (isReplyTo(request, reply) ? reply : { kind: 'storage-failed', message: NO_REPLY }) as ReplyTo<R>;
+  return (isReplyTo(request, reply) ? reply : { kind: 'storage-failed', message: NO_REPLY, noReply: true }) as ReplyTo<R>;
 }
 
 /** Whether `value`, as the worker received it, is a request declared here. */
@@ -345,7 +345,7 @@ function isDocumentError(value: Record<string, unknown>): boolean {
 
 function isReplyTo(request: Request, value: unknown): boolean {
   if (!isRecord(value)) return false;
-  if (value.kind === 'storage-failed') return typeof value.message === 'string';
+  if (value.kind === 'storage-failed') return typeof value.message === 'string' && value.noReply === undefined;
   switch (request.kind) {
     case 'remove-intent':
     case 'reset-usage':
@@ -384,7 +384,10 @@ function isReplyTo(request: Request, value: unknown): boolean {
         return typeof value.text === 'string' && isLineNumber(value.first) && isLineNumber(value.last) && typeof value.former === 'string' && isEmptyDocument(value.former);
       return value.kind === 'not-empty';
     case 'jump':
-      return value.kind === 'opened' || (value.kind === 'failed' && typeof value.message === 'string');
+      return (
+        value.kind === 'opened' ||
+        (value.kind === 'failed' && typeof value.message === 'string' && (value.by === undefined || value.by === 'urljumper'))
+      );
   }
 }
 

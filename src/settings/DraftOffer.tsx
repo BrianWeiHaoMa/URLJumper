@@ -4,6 +4,7 @@
 // and the text area takes no typing until the user answers.
 import { useEffect, useId, useRef, useState } from 'react';
 import { typedAt, type Draft } from '../draft';
+import { storageFailureText, type StorageFailure } from '../error-messages';
 
 interface DraftOfferProps {
   /** The unsaved text asked about, by when it was typed: a kept draft, or the view's own text Import would replace. */
@@ -12,8 +13,8 @@ interface DraftOfferProps {
   importing: string | null;
   /** Whether the stored document has changed since the draft was typed against it. */
   changedSince: boolean;
-  /** What Chrome said when the draft was not discarded. */
-  failure: string | null;
+  /** Why discarding the draft failed or could not be confirmed. */
+  failure: StorageFailure | null;
   onResume(): void;
   onDiscard(): void;
   onReplace(): void;
@@ -56,7 +57,7 @@ export function DraftOffer({ draft, importing, changedSince, failure, onResume, 
       </p>
       {failure !== null && (
         <p className="settings-alert" role="alert">
-          Not discarded. Chrome said: {failure}
+          {storageFailureText(failure, 'Not discarded.', 'URLJumper did not get a reply, so it cannot tell whether the unsaved text was discarded.')}
         </p>
       )}
       <div className="settings-action">

@@ -79,14 +79,14 @@ for (const host of SETTINGS_HOSTS) {
     await check();
 
     await confirmation.undo.focus();
-    if (host === 'popup') await expect(footer(page)).toHaveText('Enter undoes the move, moving the line back');
+    if (host === 'popup') await expect(footer(page)).toHaveText('Enter moves the line back');
     await page.keyboard.press('Enter');
     await expect(confirmation.text).toHaveText('Moved "cal" back to line 5');
     expect(await storedDocument(extension)).toBe(DOC);
     await expect.poll(() => items(view)).toEqual(['heading', 'row 2', 'heading', 'editor', 'confirmation', 'row 6']);
     await expect(confirmation.undo).toBeFocused();
     await expect(confirmation.undo).toHaveAccessibleName('Undo moving back "cal"');
-    if (host === 'popup') await expect(footer(page)).toHaveText('Enter undoes moving the line back, moving it again');
+    if (host === 'popup') await expect(footer(page)).toHaveText('Enter moves the line again');
     await page.keyboard.press('Enter');
     await expect(confirmation.text).toHaveText('Moved "cal" back to line 2');
     expect(await storedDocument(extension)).toBe(CAL_UP);

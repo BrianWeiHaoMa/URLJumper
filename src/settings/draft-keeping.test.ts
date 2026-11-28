@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Draft } from '../draft';
+import type { StorageFailure } from '../error-messages';
 import type { Request } from '../requests';
 
 // Chrome's transport, replaced, each message answered when the check says; the keeping and `send` are the product's.
@@ -198,7 +199,7 @@ test('a text equal to the stored document as last read, with no draft sent, is k
 
 test('a set Chrome refused leaves the draft before it stored: a discard names both, and the refused change goes again with the next', async () => {
   const sent = chromeAnsweringOnRequest();
-  const said: (string | null)[] = [];
+  const said: (StorageFailure | null)[] = [];
   const { keepDraft } = await keeping();
   const keeper = keepDraft((message) => said.push(message), () => {});
   keeper.edited('a', 'base', STORED);
@@ -208,7 +209,7 @@ test('a set Chrome refused leaves the draft before it stored: a discard names bo
   await vi.advanceTimersByTimeAsync(300);
   sent[1]!.answer({ kind: 'storage-failed', message: 'Resource::kQuotaBytes quota exceeded' });
   await vi.advanceTimersByTimeAsync(1_000);
-  expect(said).toEqual([null, 'Resource::kQuotaBytes quota exceeded']);
+  expect(said).toEqual([null, { message: 'Resource::kQuotaBytes quota exceeded' }]);
   // Not sent again by itself.
   expect(sent).toHaveLength(2);
   void keeper.flush();
@@ -229,7 +230,7 @@ test('a set Chrome refused leaves the draft before it stored: a discard names bo
 
 test("settled, as after the view's Save stored its text, each draft the view holds goes by name alone, and a later read of a document changed since keeps nothing again", async () => {
   const sent = chromeAnsweringOnRequest();
-  const said: (string | null)[] = [];
+  const said: (StorageFailure | null)[] = [];
   const { keepDraft } = await keeping();
   const keeper = keepDraft((message) => said.push(message), () => {});
   keeper.edited('a', 'base', STORED);
@@ -348,7 +349,7 @@ test('the view holds an unsaved change while a text it kept, or is about to keep
 
 test('keepNow keeps the text the view holds, with its base, as an edit made now under the next number; a later discard names that draft alone', async () => {
   const sent = chromeAnsweringOnRequest();
-  const said: (string | null)[] = [];
+  const said: (StorageFailure | null)[] = [];
   const { keepDraft } = await keeping();
   const keeper = keepDraft((message) => said.push(message), () => {});
   keeper.edited('typed', 'base', STORED);
@@ -372,7 +373,7 @@ test('keepNow keeps the text the view holds, with its base, as an edit made now 
 
 test('keepNow that Chrome refuses resolves false, says why, and leaves the text unsaved, to go again before Save', async () => {
   const sent = chromeAnsweringOnRequest();
-  const said: (string | null)[] = [];
+  const said: (StorageFailure | null)[] = [];
   const { keepDraft } = await keeping();
   const keeper = keepDraft((message) => said.push(message), () => {});
   keeper.edited('typed', 'base', STORED);
@@ -384,7 +385,7 @@ test('keepNow that Chrome refuses resolves false, says why, and leaves the text 
   sent[1]!.answer({ kind: 'storage-failed', message: 'Quota exceeded' });
   await vi.advanceTimersByTimeAsync(0);
   expect(kept).toBe(false);
-  expect(said.at(-1)).toBe('Quota exceeded');
+  expect(said.at(-1)).toEqual({ message: 'Quota exceeded' });
   expect(keeper.unsaved(STORED)).toBe(true);
   void keeper.flush();
   await vi.advanceTimersByTimeAsync(0);

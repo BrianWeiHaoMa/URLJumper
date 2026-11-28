@@ -4,6 +4,7 @@
 // form scrolling between header and footer (G7); and a footer that says what Enter does where the focus is.
 // It gives the form what the popup has: the document as last read, and what the popup was asked to name.
 import { useLayoutEffect, useRef, useState } from 'react';
+import { isEmptyDocument } from '../document/example';
 import { NameForm, type NameFormDraft, type NameSubject } from '../line-changes/NameForm';
 import type { Outcome } from '../line-changes/outcomes';
 import { useFitToViewport } from './fit-to-viewport';
@@ -35,6 +36,7 @@ export function PopupNameForm({ document, name, subject, initialDraft, fromComma
   const [enterSays, setEnterSays] = useState('Enter does nothing');
   const [busy, setBusy] = useState(false);
   const [backFocused, setBackFocused] = useState(false);
+  const cancelSays = isEmptyDocument(document) ? 'Enter returns to getting started' : 'Enter returns to search';
   // The form focuses its name field in its own layout effect, which runs before this frame's first fit, so
   // Chrome scrolled to that focus in a popup not yet fitted and a long title above could leave the field out
   // of the fitted view. Once fitted, the view goes back to its top and scrolls as that focus scrolls a fitted
@@ -81,12 +83,12 @@ export function PopupNameForm({ document, name, subject, initialDraft, fromComma
             onBusy={setBusy}
             closesOnUntouchedEscape={fromCommandOrMenu}
             initiallyTouched={preTyped}
-            cancelSays="Enter returns to search"
+            cancelSays={cancelSays}
             sayWhatEnterDoes={setEnterSays}
           />
         </div>
       </div>
-      <footer className="footer">{footerWithNotice(backFocused && !busy ? 'Enter returns to search' : enterSays, notice)}</footer>
+      <footer className="footer">{footerWithNotice(backFocused && !busy ? cancelSays : enterSays, notice)}</footer>
     </main>
   );
 }

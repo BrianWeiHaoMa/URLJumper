@@ -237,6 +237,9 @@ describe('a stored change and its confirmation (G3, G4, G15)', () => {
     const refusedLoad = run(sent, { kind: 'load-example-refused', message: notLoadedExample({ kind: 'not-empty' }) });
     expect([refusedLoad.loadingExample, refusedLoad.message]).toEqual([false, 'The example mappings were not loaded: the document is no longer empty.']);
     expect(notLoadedExample({ kind: 'storage-failed', message: 'quota' })).toBe('The example mappings were not loaded: nothing was stored. Chrome said: quota');
+    expect(notLoadedExample({ kind: 'storage-failed', message: "URLJumper's service worker did not reply.", noReply: true })).toBe(
+      'URLJumper did not get a reply, so it cannot tell whether the example mappings were loaded.',
+    );
   });
 });
 
@@ -250,7 +253,7 @@ describe('the footer says what Enter does (L2)', () => {
     const on = (focused: State['focused']) => ({ ...state, focused });
     expect(say(on('chip'))).toBe('Enter or Space switches to This tab');
     expect(say({ ...on('chip'), mode: 'this-tab' })).toBe('Enter or Space switches to New tab');
-    expect(say(on('undo'))).toBe('Enter undoes the save, removing its line');
+    expect(say(on('undo'))).toBe('Enter removes the saved line');
     expect(say(on('undo'), { undoing: true })).toBe('Undoing · Enter does nothing until it is stored');
     expect(say(on('name-page'))).toBe('Enter opens the Name form');
     expect(say(on('settings'))).toBe('Enter opens settings');
@@ -345,9 +348,21 @@ describe('the jump a row asks for (G6), sent by the component alone (R4)', () =>
     expect(jumpRequest(alias, 'new-tab', opener())).toMatchObject({ name: 'yt', url: yt, argument: null });
   });
 
-  test("a jump that did not open says why, in Chrome's words", () => {
-    expect(notOpened({ kind: 'failed', message: 'Cannot navigate.' })).toBe('Not opened. Chrome said: Cannot navigate.');
-    expect(notOpened({ kind: 'storage-failed', message: 'Quota exceeded.' })).toBe('Not opened, because URLJumper could not save this use of it. Chrome said: Quota exceeded.');
+  test("a jump that did not open names the mapping and distinguishes Chrome errors, URLJumper checks, and lost replies", () => {
+    expect(notOpened({ kind: 'failed', message: 'Cannot navigate.' }, 'st')).toBe('Could not open "st". Chrome said: Cannot navigate.');
+    expect(notOpened({ kind: 'failed', message: 'This address is longer than Chrome opens.', by: 'urljumper' }, 'huge')).toBe(
+      'Could not open "huge": This address is longer than Chrome opens.',
+    );
+    expect(
+      notOpened(
+        { kind: 'failed', message: 'JavaScript URLs are not allowed in API based extension navigations. Use chrome.scripting.executeScript instead.' },
+        'js',
+      ),
+    ).toBe('Could not open "js": Chrome does not allow extensions to open javascript: links.');
+    expect(notOpened({ kind: 'storage-failed', message: 'Quota exceeded.' }, 'st')).toBe('Could not open "st". Chrome said: Quota exceeded.');
+    expect(notOpened({ kind: 'storage-failed', message: "URLJumper's service worker did not reply.", noReply: true }, 'st')).toBe(
+      'URLJumper did not get a reply after trying to open "st".',
+    );
   });
 });
 

@@ -3,6 +3,7 @@
 // values are for, and a taken name names the line that has it, with the offer to edit that line instead.
 import type { Mapping } from '../document/grammar';
 import type { FieldProblem } from '../document/validation';
+import { JAVASCRIPT_NAVIGATION_WARNING } from '../error-messages';
 import type { InsertReply } from '../requests';
 
 /** Why `problem` blocks Save of the values for line `line`; `url` is the URL as typed, which tells a missing one from one without a scheme. */
@@ -14,8 +15,8 @@ export function fieldProblemText(problem: FieldProblem, line: number, url: strin
   }
   if (problem.field === 'url') {
     if (problem.rule === 'whitespace') return `Line ${line}: a URL cannot contain spaces or other whitespace.`;
-    if (problem.rule === 'backslash') return `Line ${line}: a URL cannot contain a backslash (\\), which starts a comment.`;
-    return url.trim() === '' ? `Line ${line} needs a URL.` : `Line ${line}: a URL must begin with a scheme, such as https:`;
+    if (problem.rule === 'backslash') return `Line ${line}: a URL cannot contain a backslash (\\), which starts a comment. Use %5C instead.`;
+    return url.trim() === '' ? `Line ${line} needs a URL.` : `Line ${line}: a URL must start with a web address prefix such as https:`;
   }
   return `Line ${line}: a note cannot contain a line break.`;
 }
@@ -36,4 +37,12 @@ export function takenNameText(holder: Mapping): string {
 /** The offer, beside a taken name, to edit the line that has it instead (G8). */
 export function editInsteadText(holder: Mapping): string {
   return `Edit "${holder.name}" instead`;
+}
+
+/** Non-blocking informational warning for valid URLs that Chrome refuses or expires (E7, G8, L2). */
+export function urlWarning(url: string): string | null {
+  const trimmed = url.trim().toLowerCase();
+  if (trimmed.startsWith('javascript:')) return `${JAVASCRIPT_NAVIGATION_WARNING} You can still save it.`;
+  if (trimmed.startsWith('blob:')) return 'blob: links stop working once their tab closes. You can still save it.';
+  return null;
 }

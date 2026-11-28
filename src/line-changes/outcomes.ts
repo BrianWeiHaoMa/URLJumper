@@ -8,6 +8,7 @@
 import type { Anchor } from '../document/anchor';
 import { mappingOfLine, readDocument } from '../document/grammar';
 import type { EndingGiven } from '../document/line-edits';
+import { storageFailureText } from '../error-messages';
 import type { InsertReply, LoadExampleReply, MoveReply, RemoveReply, RewriteReply, UndoReply, UndoRequest } from '../requests';
 
 export type Outcome =
@@ -142,14 +143,14 @@ export function offersUndo(confirmed: Confirmed | null): boolean {
 /** What Enter does while Undo has the focus (L2); like every footer it holds no name, which can be as long as the document. */
 export function undoFooter(outcome: Outcome, undoing: boolean): string {
   if (undoing) return 'Undoing · Enter does nothing until it is stored';
-  if (outcome.kind === 'loaded-example') return 'Enter undoes loading example mappings';
-  if (outcome.kind === 'removed') return 'Enter undoes the removal, putting the line back';
-  if (outcome.kind === 'put-back') return 'Enter undoes putting the line back, removing it again';
-  if (outcome.kind === 'rewritten') return 'Enter undoes the change, restoring the line as it was';
-  if (outcome.kind === 'restored') return 'Enter undoes changing the line back, changing it again';
-  if (outcome.kind === 'moved') return 'Enter undoes the move, moving the line back';
-  if (outcome.kind === 'moved-back') return 'Enter undoes moving the line back, moving it again';
-  return 'Enter undoes the save, removing its line';
+  if (outcome.kind === 'loaded-example') return 'Enter removes the example mappings';
+  if (outcome.kind === 'removed') return 'Enter puts the removed line back';
+  if (outcome.kind === 'put-back') return 'Enter removes the line again';
+  if (outcome.kind === 'rewritten') return 'Enter restores the line as it was';
+  if (outcome.kind === 'restored') return 'Enter reapplies your change to the line';
+  if (outcome.kind === 'moved') return 'Enter moves the line back';
+  if (outcome.kind === 'moved-back') return 'Enter moves the line again';
+  return 'Enter removes the saved line';
 }
 
 /** The Undo of a change that added a line: its removal, sending back the ending the change gave the line before it, if any. */
@@ -159,7 +160,9 @@ function removal(reply: { line: number; text: string; endingGiven?: EndingGiven 
 }
 
 function refusalText(request: UndoRequest, reply: Exclude<UndoReply, { kind: 'applied' | 'unloaded-example' }> | { kind: 'applied' } | { kind: 'unloaded-example' }): string {
-  if (reply.kind === 'storage-failed') return `Not undone: nothing was stored. Chrome said: ${reply.message}`;
+  if (reply.kind === 'storage-failed') {
+    return storageFailureText(reply, 'Not undone: nothing was stored.', 'URLJumper did not get a reply, so it cannot tell whether the change was undone.');
+  }
   if (request.act === 'unload-example') return 'Not undone: the document was changed since. Nothing was stored.';
   if (reply.kind === 'name-taken') return `Not undone: line ${reply.line} already has the name "${nameOf(request.act === 'restore' ? request.former : request.text)}". Nothing was stored.`;
   if (request.act === 'reinsert') return `Not undone: "${nameOf(request.text)}" can no longer go back as line ${request.line}. Nothing was stored.`;

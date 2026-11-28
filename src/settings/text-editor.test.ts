@@ -177,6 +177,10 @@ test('outcomeText announces singular and plural error counts and dirtyLabel dist
   ).toBe('Not saved: 2 errors');
   expect(dirtyLabel(null)).toBe('Unsaved changes');
   expect(dirtyLabel('backup.txt')).toBe('Imported backup.txt — not saved');
+  expect(outcomeText({ kind: 'failed', message: 'Quota exceeded' })).toBe('Not saved: your text is kept as you typed it. Chrome said: Quota exceeded');
+  expect(outcomeText({ kind: 'failed', message: "URLJumper's service worker did not reply.", noReply: true })).toBe(
+    'URLJumper did not get a reply, so your save may or may not have finished; your text is still here.',
+  );
 });
 
 test('resolveErrorJump revalidates synchronously and maps to the updated line number', () => {

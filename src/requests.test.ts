@@ -33,7 +33,7 @@ const RESET_USAGE: ResetUsageRequest = { kind: 'reset-usage' };
 const REPLACE: ReplaceRequest = { kind: 'replace', text: 'a  https://a.example/\nb  https://b.example/\n', base: 'a  https://a.example/\r\n' };
 const DRAFT_SET: DraftSetRequest = { kind: 'draft-set', text: 'a  https://a.example/\nb', base: 'a  https://a.example/\r\n', time: 1_700_000_000_500, view: '0b5c6d3e-1f2a-4b3c-8d4e-5f6a7b8c9d0e', number: 3 };
 const DRAFT_DISCARD: DraftDiscardRequest = { kind: 'draft-discard', view: DRAFT_SET.view, number: 3 };
-const NO_REPLY = { kind: 'storage-failed', message: "URLJumper's service worker did not reply." };
+const NO_REPLY = { kind: 'storage-failed', message: "URLJumper's service worker did not reply.", noReply: true };
 
 // Chrome's transport, replaced; `send` is the product's.
 function chromeWhoseSendMessage(sendMessage: (message: unknown) => Promise<unknown>) {
@@ -57,30 +57,43 @@ test("send passes the request to Chrome as it is and resolves to the worker's re
   const sent = chromeWhoseSendMessage(async () => ({ kind: 'failed', message: 'No tab with id: 7.' }));
   expect(await send(JUMP)).toEqual({ kind: 'failed', message: 'No tab with id: 7.' });
   expect(sent).toEqual([JUMP]);
+  chromeWhoseSendMessage(async () => ({ kind: 'failed', message: 'Too long.', by: 'urljumper' }));
+  expect(await send(JUMP)).toEqual({ kind: 'failed', message: 'Too long.', by: 'urljumper' });
   chromeWhoseSendMessage(async () => ({ kind: 'opened' }));
   expect(await send(JUMP)).toEqual({ kind: 'opened' });
 });
 
-test("a send Chrome rejects resolves to storage-failed with Chrome's message", async () => {
+test("a send Chrome rejects resolves to storage-failed with noReply and Chrome's message", async () => {
   chromeWhoseSendMessage(() => Promise.reject(new Error('Could not establish connection. Receiving end does not exist.')));
-  expect(await send(JUMP)).toEqual({ kind: 'storage-failed', message: 'Could not establish connection. Receiving end does not exist.' });
+  expect(await send(JUMP)).toEqual({ kind: 'storage-failed', message: 'Could not establish connection. Receiving end does not exist.', noReply: true });
 });
 
-test('a send that throws before it is under way resolves to storage-failed', async () => {
+test('a send that throws before it is under way resolves to storage-failed with noReply', async () => {
   chromeWhoseSendMessage(() => {
     throw new Error('Extension context invalidated.');
   });
-  expect(await send(JUMP)).toEqual({ kind: 'storage-failed', message: 'Extension context invalidated.' });
+  expect(await send(JUMP)).toEqual({ kind: 'storage-failed', message: 'Extension context invalidated.', noReply: true });
 });
 
-test('no reply, or one not declared for the request, resolves to storage-failed with a fixed message', async () => {
-  for (const reply of [undefined, null, 'opened', {}, { kind: 'applied' }, { kind: 'failed' }, { kind: 'storage-failed', message: 3 }, { kind: 'done' }]) {
+test('no reply, or one not declared for the request, resolves to storage-failed with noReply and a fixed message', async () => {
+  for (const reply of [
+    undefined,
+    null,
+    'opened',
+    {},
+    { kind: 'applied' },
+    { kind: 'failed' },
+    { kind: 'failed', message: 'bad', by: 'chrome' },
+    { kind: 'storage-failed', message: 3 },
+    { kind: 'storage-failed', message: 'spoofed', noReply: true },
+    { kind: 'done' },
+  ]) {
     chromeWhoseSendMessage(async () => reply);
-    expect(await send(JUMP)).toEqual({ kind: 'storage-failed', message: "URLJumper's service worker did not reply." });
+    expect(await send(JUMP)).toEqual(NO_REPLY);
   }
   for (const reply of [undefined, { kind: 'opened' }, { kind: 'failed', message: 'No tab with id: 7.' }]) {
     chromeWhoseSendMessage(async () => reply);
-    expect(await send(REMOVE_INTENT)).toEqual({ kind: 'storage-failed', message: "URLJumper's service worker did not reply." });
+    expect(await send(REMOVE_INTENT)).toEqual(NO_REPLY);
   }
 });
 
@@ -304,7 +317,7 @@ test("a request to reset the learned order resolves to the worker's reply for it
     expect(await send(RESET_USAGE), JSON.stringify(reply)).toEqual(NO_REPLY);
   }
   chromeWhoseSendMessage(() => Promise.reject(new Error('Could not establish connection. Receiving end does not exist.')));
-  expect(await send(RESET_USAGE)).toEqual({ kind: 'storage-failed', message: 'Could not establish connection. Receiving end does not exist.' });
+  expect(await send(RESET_USAGE)).toEqual({ kind: 'storage-failed', message: 'Could not establish connection. Receiving end does not exist.', noReply: true });
 });
 
 test("a Text view's Save is a replace of the text and the base it was loaded with, each a string, possibly empty", () => {
@@ -356,7 +369,7 @@ test("a replace resolves to the worker's reply for it: stored, refused over a ch
     expect(await send(REPLACE), JSON.stringify(reply)).toEqual(NO_REPLY);
   }
   chromeWhoseSendMessage(() => Promise.reject(new Error('Message length exceeded maximum allowed length.')));
-  expect(await send(REPLACE)).toEqual({ kind: 'storage-failed', message: 'Message length exceeded maximum allowed length.' });
+  expect(await send(REPLACE)).toEqual({ kind: 'storage-failed', message: 'Message length exceeded maximum allowed length.', noReply: true });
 });
 
 test('a draft set is the text, its base, the time of the edit, and the view and number that name it; a draft discard is that name', () => {
@@ -398,7 +411,7 @@ test("a draft set or discard resolves to the worker's reply for it, and to no ot
       expect(await send(request), JSON.stringify(reply)).toEqual(NO_REPLY);
     }
     chromeWhoseSendMessage(() => Promise.reject(new Error('Could not establish connection. Receiving end does not exist.')));
-    expect(await send(request)).toEqual({ kind: 'storage-failed', message: 'Could not establish connection. Receiving end does not exist.' });
+    expect(await send(request)).toEqual({ kind: 'storage-failed', message: 'Could not establish connection. Receiving end does not exist.', noReply: true });
   }
 });
 

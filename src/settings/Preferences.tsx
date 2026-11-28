@@ -6,6 +6,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { SearchOrder } from '../document/search';
 import { useEscape } from '../escape';
+import { storageFailureText } from '../error-messages';
 import {
   readPopupSettingsView,
   readSearchOrder,
@@ -164,7 +165,7 @@ export function Preferences({ sayWhatEnterDoes }: SettingsViewProps) {
       setReset('done');
     } else {
       setReset('idle');
-      setMessage(`The learned order was not reset. Chrome said: ${reply.message}`);
+      setMessage(storageFailureText(reply, 'The learned order was not reset.', 'URLJumper did not get a reply, so it cannot tell whether the learned order was reset.'));
     }
   };
 
@@ -190,7 +191,7 @@ export function Preferences({ sayWhatEnterDoes }: SettingsViewProps) {
           onChoose={(order) => choose(() => storeSearchOrder(order), labelOf(ORDERS, order))}
           onFocusChange={(on) => setFocused(on ? 'order' : null)}
         />
-        <p className="settings-text">Smart order lists the mappings you used recently first; Document order lists them as the document does.</p>
+        <p className="settings-text">Smart order ranks frequently and recently used mappings first; Document order lists them as the document does.</p>
         <div className="settings-action">
           {reset === 'confirming' ? (
             <>

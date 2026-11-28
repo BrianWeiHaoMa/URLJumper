@@ -48,7 +48,7 @@ test('keyboard alone: Undo of a save, its Undo, and Undo again leave the documen
   for (let i = 0; i < 7; i++) await popup.keyboard.press('Tab');
   await expect(undo(popup)).toBeFocused();
   await expect(undo(popup)).toHaveAccessibleName('Undo saving "stocks"');
-  await expect(footer(popup)).toHaveText('Enter undoes the save, removing its line');
+  await expect(footer(popup)).toHaveText('Enter removes the saved line');
   await checkFitAndAccessibility(popup);
 
   // Every text the footer shows from here on, in order.
@@ -64,19 +64,19 @@ test('keyboard alone: Undo of a save, its Undo, and Undo again leave the documen
   await expect(confirmation(popup)).toHaveText('Removed "stocks" from line 3');
   expect(await popup.evaluate(() => (window as { footers?: string[] }).footers)).toEqual([
     'Undoing · Enter does nothing until it is stored',
-    'Enter undoes the removal, putting the line back',
+    'Enter puts the removed line back',
   ]);
   expect(await storedDocument(extension)).toBe(DOC);
   await expect(undo(popup)).toBeFocused();
   await expect(undo(popup)).toHaveAccessibleName('Undo removing "stocks"');
-  await expect(footer(popup)).toHaveText('Enter undoes the removal, putting the line back');
+  await expect(footer(popup)).toHaveText('Enter puts the removed line back');
   await checkFitAndAccessibility(popup);
 
   await popup.keyboard.press('Enter');
   await expect(confirmation(popup)).toHaveText('Put "stocks" back as line 3');
   expect(await storedDocument(extension)).toBe(saved);
   await expect(undo(popup)).toHaveAccessibleName('Undo putting back "stocks"');
-  await expect(footer(popup)).toHaveText('Enter undoes putting the line back, removing it again');
+  await expect(footer(popup)).toHaveText('Enter removes the line again');
   await checkFitAndAccessibility(popup);
 
   await popup.keyboard.press('Enter');

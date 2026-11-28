@@ -46,7 +46,10 @@ test("while the notice shows, a footer that says Enter does nothing says Enter c
   const shown = { shown: true, focused: null };
   expect(footerWithNotice('Enter does nothing · Down selects a row', shown)).toBe('Enter only closes the notice · Down selects a row');
   expect(footerWithNotice('No mappings to list · Enter does nothing', shown)).toBe('No mappings to list · Enter only closes the notice');
-  expect(footerWithNotice('Saving · Enter does nothing until it is stored', shown)).toBe('Saving · Enter only closes the notice until it is stored');
+  expect(footerWithNotice('Saving · Enter does nothing until it is stored', shown)).toBe('Saving · Enter only closes the notice');
+  expect(footerWithNotice('Loading · Enter does nothing until it is stored', shown)).toBe('Loading · Enter only closes the notice');
+  expect(footerWithNotice('Undoing · Enter does nothing until it is stored', shown)).toBe('Undoing · Enter only closes the notice');
+  expect(footerWithNotice('Enter does nothing until the popup is ready', shown)).toBe('Enter only closes the notice');
   expect(footerWithNotice('Enter does nothing · Line 3 needs a name.', shown)).toBe('Enter only closes the notice · Line 3 needs a name.');
   // Enter that does something still does it.
   expect(footerWithNotice('Enter opens the Name form', shown)).toBe('Enter opens the Name form');
@@ -58,7 +61,7 @@ test("while the view's own request awaits its reply, Enter on a control of the n
   const opening = 'Opening · Enter does nothing until it opens';
   expect(footerWithNotice(opening, { shown: true, focused: 'open' })).toBe("Enter opens what's new in a new tab");
   expect(footerWithNotice(opening, { shown: true, focused: 'close' })).toBe('Enter closes the notice');
-  expect(footerWithNotice(opening, { shown: true, focused: null })).toBe('Opening · Enter only closes the notice until it opens');
+  expect(footerWithNotice(opening, { shown: true, focused: null })).toBe('Opening · Enter only closes the notice');
 });
 
 test("without the notice, the footer is the view's own, whatever focus was last reported on it", () => {

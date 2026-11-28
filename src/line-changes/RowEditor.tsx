@@ -20,7 +20,8 @@ import { movesAdmitted, sectionMoveAdmitted, type MoveDirection, type MoveOffer 
 import { findSection, namedSections, sectionContaining, type HeadingIdentity } from '../document/sections';
 import type { MappingFields } from '../document/validation';
 import { useEscape } from '../escape';
-import { chromeMessage, send, type InsertReply } from '../requests';
+import { storageFailureText } from '../error-messages';
+import { chromeMessage, send, type InsertReply, type StorageFailed } from '../requests';
 import { copiedFieldOf, useCopyFeedback, type CopyFeedback } from './copy-feedback';
 import { fieldProblemText, refusedValuesText } from './field-problems';
 import { fieldCopyId, MappingFieldsGroup, type FieldName, type Said } from './MappingField';
@@ -394,7 +395,9 @@ async function saveFields(anchor: Anchor | null, fields: MappingFields, line: nu
 async function deleteLine(anchor: Anchor): Promise<Written> {
   const reply = await send({ kind: 'remove', line: anchor.line, text: anchor.text });
   if (reply.kind === 'applied') return { outcome: removedOutcome(reply) };
-  return reply.kind === 'stale' ? { became: whatBecameOf(reply.document, anchor) } : { refusal: `Not deleted: nothing was stored. Chrome said: ${reply.message}` };
+  return reply.kind === 'stale'
+    ? { became: whatBecameOf(reply.document, anchor) }
+    : { refusal: storageFailureText(reply, 'Not deleted: nothing was stored.', 'URLJumper did not get a reply, so it cannot tell whether this line was deleted.') };
 }
 
 /** A move of the line `anchor` names one mapping line up or down, at once (G12). */
@@ -402,7 +405,7 @@ async function moveLine(anchor: Anchor, direction: MoveDirection): Promise<Writt
   const reply = await send({ kind: 'move', line: anchor.line, text: anchor.text, direction });
   if (reply.kind === 'applied') return { outcome: movedOutcome(reply) };
   if (reply.kind === 'stale') return { became: whatBecameOf(reply.document, anchor) };
-  return { refusal: reply.kind === 'immovable' ? notMovedText(reply.document, anchor, direction) : `Not moved: nothing was stored. Chrome said: ${reply.message}` };
+  return { refusal: reply.kind === 'immovable' ? notMovedText(reply.document, anchor, direction) : notMovedStorage(reply) };
 }
 
 /** A move of the line `anchor` names to `heading`'s section, in one atomic write (G12, G13). */
@@ -417,7 +420,11 @@ async function moveLineToSection(anchor: Anchor, heading: HeadingIdentity, clear
     }
     return { became: whatBecameOf(reply.document, anchor) };
   }
-  return { refusal: reply.kind === 'immovable' ? notMovedToSectionText(reply.document, anchor, heading) : `Not moved: nothing was stored. Chrome said: ${reply.message}` };
+  return { refusal: reply.kind === 'immovable' ? notMovedToSectionText(reply.document, anchor, heading) : notMovedStorage(reply) };
+}
+
+function notMovedStorage(reply: StorageFailed): string {
+  return storageFailureText(reply, 'Not moved: nothing was stored.', 'URLJumper did not get a reply, so it cannot tell whether this line was moved.');
 }
 
 /** Puts the destination of the line `anchor` names on the clipboard (G31), saying what came of it. */
@@ -454,5 +461,7 @@ function controlOf(target: EventTarget): EditorControl {
 
 /** What a refusal of Save, a rewrite's or an insert's, says: the rule or the name the worker found, or Chrome's message (G21). */
 function notSaved(reply: Exclude<InsertReply, { kind: 'applied' }>, line: number, url: string): string {
-  return reply.kind === 'storage-failed' ? `Not saved: nothing was stored. Chrome said: ${reply.message}` : refusedValuesText(reply, line, url);
+  return reply.kind === 'storage-failed'
+    ? storageFailureText(reply, 'Not saved: nothing was stored.', 'URLJumper did not get a reply, so it cannot tell whether your changes were saved.')
+    : refusedValuesText(reply, line, url);
 }

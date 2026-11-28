@@ -132,14 +132,14 @@ test('rename by typing and Enter: the line alone rewritten in its columns, one c
   expect(Object.keys(stored[0]!).sort()).toEqual(['mappings', 'usage']);
   await expect(lineConfirmation(popup).undo).toHaveAccessibleName('Undo changing "stocks2"');
   await lineConfirmation(popup).undo.focus();
-  await expect(footer(popup)).toHaveText('Enter undoes the change, restoring the line as it was');
+  await expect(footer(popup)).toHaveText('Enter restores the line as it was');
   await checkFitAndAccessibility(popup);
 
   await popup.keyboard.press('Enter');
   await expect(lineConfirmation(popup).text).toHaveText('Changed "stocks" back on line 3');
   expect(await storedDocument(extension)).toBe(DOC);
   await expect(lineConfirmation(popup).undo).toHaveAccessibleName('Undo changing back "stocks"');
-  await expect(footer(popup)).toHaveText('Enter undoes changing the line back, changing it again');
+  await expect(footer(popup)).toHaveText('Enter reapplies your change to the line');
   await checkFitAndAccessibility(popup);
   await popup.keyboard.press('Enter');
   await expect(lineConfirmation(popup).text).toHaveText('Changed "stocks2" back on line 3');
@@ -379,14 +379,14 @@ test('Delete of the only line leaves the document empty: the first run shows wit
   expect(await storedDocument(extension)).toBe('');
   await checkFitAndAccessibility(popup);
   await lineConfirmation(popup).undo.focus();
-  await expect(footer(popup)).toHaveText('Enter undoes the removal, putting the line back');
+  await expect(footer(popup)).toHaveText('Enter puts the removed line back');
   await popup.keyboard.press('Enter');
   await expect(lineConfirmation(popup).text).toHaveText('Put "only" back as line 1');
   expect(await storedDocument(extension)).toBe(only);
   await expect(rowNames(popup)).toHaveText(['only']);
   // Search in the first run's place, the Undo that had the focus keeps it, and the footer says what Enter does there.
   await expect(lineConfirmation(popup).undo).toBeFocused();
-  await expect(footer(popup)).toHaveText('Enter undoes putting the line back, removing it again');
+  await expect(footer(popup)).toHaveText('Enter removes the line again');
   await checkFitAndAccessibility(popup);
   await popup.keyboard.press('Enter');
   await expect(lineConfirmation(popup).text).toHaveText('Removed "only" from line 1');
@@ -404,7 +404,7 @@ test('Delete of the one mapping under a heading leaves search with no rows, and 
   expect(await storedDocument(extension)).toBe('\\ Work\n');
   await expect(lineConfirmation(popup).undo).toBeFocused();
   await expect(popup.getByRole('option')).toHaveCount(0);
-  await expect(footer(popup)).toHaveText('Enter undoes the removal, putting the line back');
+  await expect(footer(popup)).toHaveText('Enter puts the removed line back');
   await searchBox(popup).focus();
   await expect(footer(popup)).toHaveText('No mappings to list · Enter does nothing');
   await checkFitAndAccessibility(popup);

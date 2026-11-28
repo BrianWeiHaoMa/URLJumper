@@ -179,9 +179,9 @@ test('a backslash in the name, a URL without a scheme or with whitespace are ref
 
   await nameField(popup).fill('ab');
   for (const [url, says] of [
-    ['example.com', 'Line 2: a URL must begin with a scheme, such as https:'],
+    ['example.com', 'Line 2: a URL must start with a web address prefix such as https:'],
     ['https://a b', 'Line 2: a URL cannot contain spaces or other whitespace.'],
-    ['https://a\\b', 'Line 2: a URL cannot contain a backslash (\\), which starts a comment.'],
+    ['https://a\\b', 'Line 2: a URL cannot contain a backslash (\\), which starts a comment. Use %5C instead.'],
     ['', 'Line 2 needs a URL.'],
   ] as const) {
     await urlField(popup).fill(url);

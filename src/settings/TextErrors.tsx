@@ -30,7 +30,7 @@ export function errorText(error: DocumentError): string {
     case 'needs-name-and-url':
       return `Line ${error.line}: expected a name and a URL`;
     case 'no-scheme':
-      return `Line ${error.line}: expected a URL that begins with a scheme, such as https:`;
+      return `Line ${error.line}: expected a URL that starts with a web address prefix such as https:`;
     case 'repeated-name':
       return `Line ${error.line}: expected a name of its own, but line ${error.heldBy} has this name`;
   }

@@ -9,6 +9,7 @@
 // Text view opened again in the same page reads `draft` only once the requests the closed one made have their
 // replies.
 import { documentHolds, isNamed, type Draft, type DraftName } from '../draft';
+import { storageFailureOf, type StorageFailure } from '../error-messages';
 import { send, type DraftDiscardReply } from '../requests';
 
 /** How long changes are gathered into one *draft set*: what G19 admits losing when the popup or Chrome closes. */
@@ -38,7 +39,7 @@ export function discardDraft(name: DraftName): Promise<DraftDiscardReply> {
 }
 
 /** Outcome of discarding this keeper's own draft across every held `{ view, number }` name. */
-export type DiscardOwnResult = { kind: 'discarded' } | { kind: 'stale' } | { kind: 'storage-failed'; message: string };
+export type DiscardOwnResult = { kind: 'discarded' } | { kind: 'stale' } | ({ kind: 'storage-failed' } & StorageFailure);
 
 export interface DraftKeeping {
   /**
@@ -112,7 +113,7 @@ export type Edit = { text: string; base: string; time: number };
  * is nothing to keep; `readAgain` makes a read of the stored document, whose answer the view gives `storedRead`.
  */
 export function keepDraft(
-  notKept: (message: string | null) => void,
+  notKept: (failure: StorageFailure | null) => void,
   readAgain: () => void,
   onKept?: (name: DraftName | null) => void,
 ): DraftKeeping {
@@ -156,7 +157,7 @@ export function keepDraft(
     }
     // Sent again with the next change or before Save, never in a loop while Chrome refuses it.
     unsent ??= change;
-    notKept(reply.message);
+    notKept(storageFailureOf(reply));
     return false;
   };
 
@@ -271,7 +272,7 @@ export function keepDraft(
           if (reply.kind === 'storage-failed') {
             if (edits !== pinnedEdits) return { kind: 'stale' };
             if (droppedUnsent !== null && unsent === null) keep(droppedUnsent);
-            return { kind: 'storage-failed', message: reply.message };
+            return { kind: 'storage-failed', ...storageFailureOf(reply) };
           }
           held = held.filter((item) => !(item.view === name.view && item.number === name.number));
           if (edits !== pinnedEdits) return { kind: 'stale' };

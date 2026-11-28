@@ -72,7 +72,7 @@ for (const host of SETTINGS_HOSTS) {
     await check();
 
     await confirmation.undo.focus();
-    if (host === 'popup') await expect(footer(page)).toHaveText('Enter undoes the change, restoring the line as it was');
+    if (host === 'popup') await expect(footer(page)).toHaveText('Enter restores the line as it was');
     await page.keyboard.press('Enter');
     await expect(confirmation.text).toHaveText('Changed "mail" back on line 3');
     expect(await storedDocument(extension)).toBe(DOC);

@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { documentErrors, type DocumentError } from '../document/grammar';
 import { storedLineAtTextAreaOffset, textAreaCaretPosition, textAreaLineRange } from '../document/lines';
+import { storageFailureOf, storageFailureText, type StorageFailure } from '../error-messages';
 import { COPY_TAB_URL_SAYS } from './copy-tab-url';
 import type { DraftKeeping } from './draft-keeping';
 
@@ -16,7 +17,7 @@ export type Outcome =
   | { kind: 'errors'; errors: DocumentError[] }
   | { kind: 'changed' }
   | { kind: 'merged' }
-  | { kind: 'failed'; message: string }
+  | ({ kind: 'failed' } & StorageFailure)
   | { kind: 'unread'; message: string };
 
 /** Where the focus is among the view's controls, which says what Enter does: an error by its line. */
@@ -151,7 +152,11 @@ export function outcomeText(outcome: Outcome): string {
     case 'merged':
       return "The stored document's change is in your text. It is not stored until you save.";
     case 'failed':
-      return `Not saved: your text is kept as you typed it. Chrome said: ${outcome.message}`;
+      return storageFailureText(
+        outcome,
+        'Not saved: your text is kept as you typed it.',
+        'URLJumper did not get a reply, so your save may or may not have finished; your text is still here.',
+      );
     case 'unread':
       return `The document could not be read. Chrome said: ${outcome.message}`;
   }
@@ -217,7 +222,7 @@ export function useTextEditorErgonomics({
   const [importedFileName, setImportedFileName] = useState<string | null>(null);
   const [discarding, setDiscarding] = useState(false);
   const discardInFlight = useRef(false);
-  const [discardFailure, setDiscardFailure] = useState<string | null>(null);
+  const [discardFailure, setDiscardFailure] = useState<StorageFailure | null>(null);
   const [caret, setCaret] = useState<CaretPosition>({ line: 1, column: 1 });
   const revalidateTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const showingErrors = useRef(false);
@@ -297,7 +302,7 @@ export function useTextEditorErgonomics({
         const next = documentErrors(area.value);
         setOutcome(next.length === 0 ? null : { kind: 'errors', errors: next });
       }
-      return setDiscardFailure(result.message);
+      return setDiscardFailure(storageFailureOf(result));
     }
     if (result?.kind === 'stale') return syncDirty();
     const storedText = stored.current;

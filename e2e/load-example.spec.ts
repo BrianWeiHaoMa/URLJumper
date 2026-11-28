@@ -63,7 +63,7 @@ test('popup Load example mappings confirms with docked Undo that atomically rest
     const undo = popup.locator('.confirmation').getByRole('button', { name: 'Undo loading example mappings' });
     await expect(undo).toBeVisible();
     await undo.focus();
-    await expect(popup.locator('footer')).toHaveText('Enter undoes loading example mappings');
+    await expect(popup.locator('footer')).toHaveText('Enter removes the example mappings');
     await checkFitAndAccessibility(popup);
 
     const changes = await extension.watchStorage();

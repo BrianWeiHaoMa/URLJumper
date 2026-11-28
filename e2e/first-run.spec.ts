@@ -161,7 +161,7 @@ test('Undo of the first save brings the first run back with the Undo confirmed a
   await expect(popup.getByRole('status')).toHaveText('Removed "first" from line 1');
   const undo = popup.locator('.confirmation').getByRole('button', { name: 'Undo removing "first"' });
   await expect(undo).toBeFocused();
-  await expect(footer(popup)).toHaveText('Enter undoes the removal, putting the line back');
+  await expect(footer(popup)).toHaveText('Enter puts the removed line back');
   expect((await extension.readStorage()).mappings).toBe('');
   await checkFitAndAccessibility(popup);
   await expect(undo).toBeVisible();

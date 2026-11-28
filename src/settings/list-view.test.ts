@@ -91,7 +91,7 @@ test("the footer names the line of a row's control and Add mapping's form, and s
   expect(whatEnterDoes('add', { ...none, adding: true, editorSays: 'Enter saves it as line 9' })).toBe('Enter goes to the Name form');
   expect(whatEnterDoes('copy', { ...none, adding: true, editorSays: 'Enter saves it as line 9' })).toBe("Enter copies the tab's address");
   const confirmed = { id: 1, outcome: { kind: 'removed', name: 'cal', line: 5, undo: { kind: 'undo', act: 'reinsert', line: 5, text: 'cal u:1' } } } as const;
-  expect(whatEnterDoes('undo', { ...none, confirmed })).toBe('Enter undoes the removal, putting the line back');
+  expect(whatEnterDoes('undo', { ...none, confirmed })).toBe('Enter puts the removed line back');
   expect(whatEnterDoes('undo', { ...none, confirmed, undoing: true })).toBe('Undoing · Enter does nothing until it is stored');
   expect(whatEnterDoes(null, { ...none, editorSays: 'Enter saves line 3' })).toBe('Enter saves line 3');
   expect(whatEnterDoes(null, none)).toBe('Enter does nothing');

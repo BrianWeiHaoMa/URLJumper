@@ -23,6 +23,7 @@ import { documentErrors } from '../document/grammar';
 import { mergeTexts, type MergePart } from '../document/merge';
 import { documentHolds, isDraft, isNamed, nameOf, type Draft } from '../draft';
 import { useEscape } from '../escape';
+import { storageFailureOf, storageFailureText, type StorageFailure } from '../error-messages';
 import { chromeMessage, send } from '../requests';
 import { readMappings } from '../stored-document';
 import { discardDraft, draftRequestsAnswered, keepDraft, type DraftKeeping, type Edit } from './draft-keeping';
@@ -41,8 +42,8 @@ import { TextErrors } from './TextErrors';
 import './settings.css';
 import './text-view.css';
 
-/** What Import's file meets in the view: nothing unsaved; unsaved text Chrome did not keep, with what Chrome said; or unsaved text the view asks about. */
-type ImportMeets = { kind: 'nothing-unsaved' } | { kind: 'not-kept'; message: string } | { kind: 'asked' };
+/** What Import's file meets in the view: nothing unsaved; unsaved text not kept, with its failure; or unsaved text the view asks about. */
+type ImportMeets = { kind: 'nothing-unsaved' } | { kind: 'not-kept'; failure: StorageFailure } | { kind: 'asked' };
 
 /**
  * The Text view as a host shows it: *Import…* and *Export…* in the host's header, and below, the text area with
@@ -61,7 +62,7 @@ export function TextView({ headerControls, headerLabels, sayWhatEnterDoes, caret
   // A file read once the view has gone goes nowhere: the user left the view they imported it into.
   const take = async (file: ImportedText): Promise<string | null> => {
     const meets = await meetImport.current(file);
-    if (meets.kind === 'not-kept') return `Not imported: Chrome is not keeping your unsaved text, which ${file.fileName} would replace. Save it, then import again. Chrome said: ${meets.message}`;
+    if (meets.kind === 'not-kept') return storageFailureText(meets.failure, `Not imported: Chrome is not keeping your unsaved text, which ${file.fileName} would replace. Save it, then import again.`, `Not imported: URLJumper did not get a reply while keeping your unsaved text, which ${file.fileName} would replace. Save it, then import again.`);
     if (meets.kind === 'nothing-unsaved') {
       if (caretLine !== undefined) appliedCaretId.current = caretLine.id;
       if (transferDraft !== undefined) appliedTransferId.current = transferDraft.id;
@@ -155,10 +156,10 @@ function TextEditor({
   const [ownAsked, setOwnAsked] = useState<{ file: ImportedText; edit: Edit } | null>(null);
   const ownAskedNow = useRef<{ file: ImportedText; edit: Edit } | null>(null);
   const mounted = useRef(false);
-  const [discardFailure, setDiscardFailure] = useState<string | null>(null);
-  // What Chrome said when the worker did not keep this view's draft, shown apart from what Save came to.
-  const [notKept, setNotKept] = useState<string | null>(null);
-  const notKeptNow = useRef<string | null>(null);
+  const [discardFailure, setDiscardFailure] = useState<StorageFailure | null>(null);
+  // Why the worker did not confirm keeping this view's draft, shown apart from what Save came to.
+  const [notKept, setNotKept] = useState<StorageFailure | null>(null);
+  const notKeptNow = useRef<StorageFailure | null>(null);
   const keeping = useRef<DraftKeeping | null>(null);
   const readStored = useRef(() => {});
   // Whether Chrome refused the first read, which leaves Import's file no base to go in against.
@@ -209,7 +210,7 @@ function TextEditor({
       await saveEnded.current;
       const edit = keeper.unsavedEdit(stored.current);
       if (edit === undefined) return { kind: 'nothing-unsaved' };
-      if (notKeptNow.current !== null) return { kind: 'not-kept', message: notKeptNow.current };
+      if (notKeptNow.current !== null) return { kind: 'not-kept', failure: notKeptNow.current };
       ownAskedNow.current = { file, edit };
       if (open) setOwnAsked(ownAskedNow.current);
       return { kind: 'asked' };
@@ -465,7 +466,7 @@ function TextEditor({
     discardInFlight.current = false;
     // An offer that has since followed a newer draft stays: the user discarded the one shown before.
     if (!isNamed(keptNow.current ?? undefined, draft)) return;
-    if (reply.kind === 'storage-failed') setDiscardFailure(reply.message);
+    if (reply.kind === 'storage-failed') setDiscardFailure(storageFailureOf(reply));
     else withdraw();
   };
 
@@ -586,7 +587,7 @@ function TextEditor({
     }
     // Chrome refused the write, or no reply came and it may have landed: either way the texts stay as they
     // were, so the next Save applies if nothing landed and is refused if it did, never overwriting it (G21).
-    else setOutcome({ kind: 'failed', message: reply.message });
+    else setOutcome({ kind: 'failed', ...storageFailureOf(reply) });
     readStored.current();
     ended();
     return reply.kind === 'applied';

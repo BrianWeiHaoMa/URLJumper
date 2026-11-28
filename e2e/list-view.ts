@@ -44,7 +44,7 @@ export type ListView = ReturnType<typeof listView>;
 
 /** Opens the popup's settings by the gear, in search or the first run, and shows the List view once it lists the stored document. */
 export async function listViewInPopup(popup: Page): Promise<ListView> {
-  await popup.getByRole('button', { name: 'Settings' }).click();
+  await popup.getByRole('button', { name: 'Settings', exact: true }).click();
   await popup.getByRole('navigation', { name: 'Settings views' }).getByRole('button', { name: 'List', exact: true }).click();
   return listed(listView(popup));
 }
