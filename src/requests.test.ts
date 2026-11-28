@@ -27,6 +27,7 @@ const REWRITE: RewriteRequest = { kind: 'rewrite', line: 3, text: 'stocks  https
 const REMOVE: RemoveRequest = { kind: 'remove', line: 3, text: 'stocks  https://s.example/' };
 const MOVE: MoveRequest = { kind: 'move', line: 3, text: 'stocks  https://s.example/', direction: 'up' };
 const MOVE_BACK: UndoRequest = { kind: 'undo', act: 'move-back', line: 2, text: 'stocks  https://s.example/', to: 3 };
+const UNLOAD_EXAMPLE: UndoRequest = { kind: 'undo', act: 'unload-example', former: '' };
 const LOAD_EXAMPLE: LoadExampleRequest = { kind: 'load-example' };
 const RESET_USAGE: ResetUsageRequest = { kind: 'reset-usage' };
 const REPLACE: ReplaceRequest = { kind: 'replace', text: 'a  https://a.example/\nb  https://b.example/\n', base: 'a  https://a.example/\r\n' };
@@ -154,7 +155,8 @@ test('the requests that write the document, each with the replies declared for i
       { kind: 'name-taken', line: 2 },
       { kind: 'storage-failed', message: 'Resource::kQuotaBytes quota exceeded' },
     ]],
-    [LOAD_EXAMPLE, [{ kind: 'applied', text: '\\ Daily\n', first: 1, last: 12 }, { kind: 'not-empty' }]],
+    [UNLOAD_EXAMPLE, [{ kind: 'unloaded-example' }, { kind: 'stale', document: 'a  x:1\n' }, { kind: 'storage-failed', message: 'IO error' }]],
+    [LOAD_EXAMPLE, [{ kind: 'applied', text: '\\ Daily\n', first: 1, last: 12, former: '' }, { kind: 'applied', text: '\\ Daily\n', first: 1, last: 12, former: ' \n\t' }, { kind: 'not-empty' }]],
   ];
   for (const [request, declared] of replies) {
     for (const reply of declared) {
@@ -200,8 +202,9 @@ test('a reply declared for another request, or missing a field, is no reply', as
       { kind: 'immovable', document: '' },
       { kind: 'name-taken' },
     ]],
-    [REINSERT, [{ kind: 'applied', text: 'x' }, { kind: 'invalid', field: 'name', rule: 'empty' }, { kind: 'done' }]],
-    [LOAD_EXAMPLE, [{ kind: 'applied', text: 'x' }, { kind: 'done' }, { kind: 'stale', document: '' }]],
+    [REINSERT, [{ kind: 'applied', text: 'x' }, { kind: 'invalid', field: 'name', rule: 'empty' }, { kind: 'done' }, { kind: 'unloaded-example' }]],
+    [UNLOAD_EXAMPLE, [{ kind: 'applied', line: 1, text: 'x' }, { kind: 'name-taken', line: 1 }, { kind: 'stale' }, { kind: 'done' }]],
+    [LOAD_EXAMPLE, [{ kind: 'applied', text: 'x' }, { kind: 'applied', text: 'x', first: 1, last: 12 }, { kind: 'applied', text: 'x', first: 1, last: 12, former: 'a  x:1' }, { kind: 'done' }, { kind: 'stale', document: '' }]],
   ];
   for (const [request, replies] of undeclared) {
     for (const reply of replies) {
@@ -228,6 +231,8 @@ test('the worker accepts the writing requests only with every field of its decla
   expect(isRequest(MOVE)).toBe(true);
   expect(isRequest({ ...MOVE, direction: 'down' })).toBe(true);
   expect(isRequest(MOVE_BACK)).toBe(true);
+  expect(isRequest(UNLOAD_EXAMPLE)).toBe(true);
+  expect(isRequest({ kind: 'undo', act: 'unload-example', former: '  \r\n\t' })).toBe(true);
   expect(isRequest(LOAD_EXAMPLE)).toBe(true);
   for (const value of [
     { ...INSERT, name: undefined },
@@ -275,6 +280,11 @@ test('the worker accepts the writing requests only with every field of its decla
     { ...REINSERT, act: 'Reinsert' },
     { ...REINSERT, line: 0 },
     { ...REINSERT, text: 3 },
+    { kind: 'undo', act: 'unload-example' },
+    { kind: 'undo', act: 'unload-example', former: null },
+    { kind: 'undo', act: 'unload-example', former: 3 },
+    { kind: 'undo', act: 'unload-example', former: 'a  https://a.example/' },
+    { kind: 'undo', act: 'unload-example', former: '\\ comment' },
     { kind: 'load-examples' },
   ]) {
     expect(isRequest(value), JSON.stringify(value)).toBe(false);

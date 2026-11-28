@@ -204,6 +204,19 @@
   font-size: 12px;
 }
 
+.shortcut dd.shortcut-unset {
+  font-family: var(--font-ui);
+  color: var(--text-muted);
+}
+
+.shortcuts-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
 /* The list of views, one button each; the one shown is marked. */
 .settings-nav {
   display: flex;

@@ -82,7 +82,7 @@ export function ListView({ sayWhatEnterDoes, showTextView, headerControls, opene
     count.current += 1;
     setConfirmed({ id: count.current, outcome });
     setConfirmedAt((shown) => confirmationPlace(outcome, shown));
-    if (outcome.kind !== 'refused') focus.line.current = outcome.line;
+    if ('line' in outcome) focus.line.current = outcome.line;
     if (outcome.kind === 'moved' || outcome.kind === 'moved-back') setEditor((open) => (open !== null && open.opened === sentFrom ? { ...open, anchor: lineMoved(outcome) } : open));
   };
   // Undo's outcome lands after its request, through the callback of the render whose Undo sent it: `editor` is the one open then.

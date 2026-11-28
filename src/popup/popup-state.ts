@@ -10,7 +10,7 @@ import type { SearchOrder, SearchRow } from '../document/search';
 import type { Usage } from '../document/score';
 import type { OpenMode } from '../open-intent';
 import type { PopupSettingsView, Theme } from '../preferences';
-import type { JumpReply, JumpRequest } from '../requests';
+import type { JumpReply, JumpRequest, LoadExampleReply } from '../requests';
 import type { NameSubject } from '../line-changes/NameForm';
 import { offersUndo, undoFooter, type Confirmed, type Outcome } from '../line-changes/outcomes';
 import { move, newList, relist, sameList, scroll, type ListState } from './list-state';
@@ -70,6 +70,8 @@ export interface State {
   message: string | null;
   /** Whether a jump awaits the worker's reply: until a reply other than opened, no other row opens and search shows no other view (G4, G6). */
   jumping: boolean;
+  /** Whether *Load example mappings* awaits the worker's reply: first-run navigation waits so the reply and confirmation land cleanly (G15, G21). */
+  loadingExample: boolean;
   /** The last change's confirmation, a save's or an Undo's, until its lifetime ends (G15). */
   confirmed: Confirmed | null;
   /** How many confirmations and form openings there have been. */
@@ -87,6 +89,9 @@ export type Action =
   | { kind: 'message'; message: string | null }
   | { kind: 'jump-sent' }
   | { kind: 'jump-refused'; message: string }
+  | { kind: 'load-example-sent' }
+  | { kind: 'load-example-done'; outcome: Outcome; document: string; now: number }
+  | { kind: 'load-example-refused'; message: string }
   | { kind: 'name'; name: string }
   | { kind: 'cancel' }
   | { kind: 'settings' }
@@ -111,6 +116,7 @@ export function initialState(): State {
     focused: null,
     message: null,
     jumping: false,
+    loadingExample: false,
     confirmed: null,
     count: 0,
   };
@@ -153,6 +159,25 @@ function reduceAction(state: State, action: Action): State {
       return { ...state, jumping: true, message: null };
     case 'jump-refused':
       return { ...state, jumping: false, message: action.message };
+    case 'load-example-sent':
+      return { ...state, loadingExample: true, message: null, confirmed: null };
+    case 'load-example-done': {
+      const nextStored = state.stored === undefined ? undefined : { ...state.stored, document: action.document };
+      const nextState = { ...state, stored: nextStored };
+      return {
+        ...nextState,
+        loadingExample: false,
+        view: { kind: 'search' },
+        typed: '',
+        list: listFor(nextState, '', action.now),
+        focused: null,
+        message: null,
+        confirmed: { id: state.count + 1, outcome: action.outcome },
+        count: state.count + 1,
+      };
+    }
+    case 'load-example-refused':
+      return { ...state, loadingExample: false, message: action.message };
     case 'name':
       return withForm(state, action.name, { kind: 'page', url: state.opener?.url, title: state.opener?.title }, false, false);
     case 'cancel':
@@ -183,9 +208,22 @@ function reduceAction(state: State, action: Action): State {
         confirmed: { id: state.count + 1, outcome: action.outcome },
         count: state.count + 1,
       };
-    case 'undone':
+    case 'undone': {
       // An Undo is a change of its own: its outcome replaces the confirmation and starts its own lifetime (G15).
-      return { ...state, confirmed: { id: state.count + 1, outcome: action.outcome }, count: state.count + 1 };
+      // For unload-example, update stored.document immediately so FirstRun renders on the same frame even if the
+      // reply arrives before storage.onChanged.
+      const nextStored =
+        action.outcome.kind === 'unloaded-example' && state.stored !== undefined
+          ? { ...state.stored, document: action.outcome.former }
+          : state.stored;
+      return {
+        ...state,
+        stored: nextStored,
+        list: action.outcome.kind === 'unloaded-example' ? NO_ROWS : state.list,
+        confirmed: { id: state.count + 1, outcome: action.outcome },
+        count: state.count + 1,
+      };
+    }
     case 'confirmation-ended':
       return state.confirmed?.id === action.id ? { ...state, confirmed: null } : state;
   }
@@ -226,6 +264,11 @@ export function jumpRequest(row: MappingRow, mode: OpenMode, opener: Opener | un
 export function notOpened(reply: Exclude<JumpReply, { kind: 'opened' }>): string {
   if (reply.kind === 'failed') return `Not opened. Chrome said: ${reply.message}`;
   return `Not opened, because URLJumper could not save this use of it. Chrome said: ${reply.message}`;
+}
+
+export function notLoadedExample(reply: Exclude<LoadExampleReply, { kind: 'applied' }>): string {
+  if (reply.kind === 'not-empty') return 'The example mappings were not loaded: the document is no longer empty.';
+  return `The example mappings were not loaded: nothing was stored. Chrome said: ${reply.message}`;
 }
 
 /** What tells the pencils of search apart, the window's and *This page is*'s, so a change of them is seen. */

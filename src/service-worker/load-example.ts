@@ -9,5 +9,5 @@ export async function loadExampleDocument(): Promise<LoadExampleReply> {
   const result = loadExample(read.document);
   if (result.kind === 'not-empty') return result;
   await storeDocument(read, result.document);
-  return { kind: 'applied', text: result.document, first: result.first, last: result.last };
+  return { kind: 'applied', text: result.document, first: result.first, last: result.last, former: read.document };
 }

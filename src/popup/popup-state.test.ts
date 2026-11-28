@@ -10,6 +10,7 @@ import {
   isEditKey,
   isMacPlatform,
   jumpRequest,
+  notLoadedExample,
   notOpened,
   reduce,
   shouldPreventEditKey,
@@ -199,6 +200,43 @@ describe('a stored change and its confirmation (G3, G4, G15)', () => {
     expect(run(focused, { kind: 'confirmation-ended', id: 1 }).focused).toBeNull();
     expect(run(ready(), { kind: 'focused', focused: 'undo' }).focused).toBeNull();
     expect(run(focused, { kind: 'focused', focused: 'chip' }).focused).toBe('chip');
+  });
+
+  test('load-example tracks in-flight state at popup lifetime and lands confirmation cleanly whether storage updates before or after the reply', () => {
+    const loaded: Outcome = { kind: 'loaded-example', count: 7, undo: { kind: 'undo', act: 'unload-example', former: '' } };
+    const sent = run(ready(''), { kind: 'message', message: 'old' }, { kind: 'load-example-sent' });
+    expect([sent.loadingExample, sent.message, sent.confirmed]).toEqual([true, null, null]);
+
+    // storage.onChanged arrives before the worker reply resolves.
+    const storedFirst = run(sent, { kind: 'stored', stored: stored(DOCUMENT), now: NOW });
+    expect(storedFirst.loadingExample).toBe(true);
+    const doneAfterStorage = run(storedFirst, { kind: 'load-example-done', outcome: loaded, document: DOCUMENT, now: NOW });
+    expect([doneAfterStorage.loadingExample, doneAfterStorage.view, doneAfterStorage.typed, doneAfterStorage.confirmed?.outcome]).toEqual([false, { kind: 'search' }, '', loaded]);
+    expect(names(doneAfterStorage)).toEqual(['st', 'stocks', 'start', 'yt']);
+
+    // Worker reply resolves before storage.onChanged arrives: stored document and list update immediately.
+    const doneFirst = run(sent, { kind: 'load-example-done', outcome: loaded, document: DOCUMENT, now: NOW });
+    expect([doneFirst.loadingExample, doneFirst.stored?.document, names(doneFirst), doneFirst.confirmed?.outcome]).toEqual([
+      false,
+      DOCUMENT,
+      ['st', 'stocks', 'start', 'yt'],
+      loaded,
+    ]);
+    const storedAfter = run(doneFirst, { kind: 'stored', stored: stored(DOCUMENT), now: NOW });
+    expect([storedAfter.loadingExample, storedAfter.confirmed?.outcome]).toEqual([false, loaded]);
+
+    // Unloading example via Undo updates stored.document and clears the list immediately even before storage.onChanged.
+    const unloaded = run(doneFirst, { kind: 'undone', outcome: { kind: 'unloaded-example', former: ' \n' } });
+    expect([unloaded.stored?.document, unloaded.list.rows, unloaded.confirmed?.outcome]).toEqual([
+      ' \n',
+      [],
+      { kind: 'unloaded-example', former: ' \n' },
+    ]);
+
+    // Refusal clears loadingExample and reports the error.
+    const refusedLoad = run(sent, { kind: 'load-example-refused', message: notLoadedExample({ kind: 'not-empty' }) });
+    expect([refusedLoad.loadingExample, refusedLoad.message]).toEqual([false, 'The example mappings were not loaded: the document is no longer empty.']);
+    expect(notLoadedExample({ kind: 'storage-failed', message: 'quota' })).toBe('The example mappings were not loaded: nothing was stored. Chrome said: quota');
   });
 });
 

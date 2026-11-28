@@ -57,6 +57,14 @@
   cursor: default;
 }
 
+.first-run-tip {
+  margin: 0 6px 12px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
 .first-run-heading {
   margin: 0 6px 4px;
   font-size: 12px;

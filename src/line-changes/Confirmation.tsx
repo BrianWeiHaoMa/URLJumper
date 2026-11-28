@@ -55,7 +55,7 @@ export function Confirmation({ confirmed, own, undoing, onUndo, onUndoFocus, onT
       <p ref={textRef} className="confirmation-text" role="status">
         {text}
       </p>
-      {outcome.kind !== 'refused' && (
+      {'undo' in outcome && (
         <button
           type="button"
           className="undo"
@@ -82,7 +82,7 @@ export function useUndo(confirmed: Confirmed | null, onOutcome: (outcome: Outcom
   const [undoing, setUndoing] = useState(false);
   const undo = async () => {
     const outcome = confirmed?.outcome;
-    if (outcome === undefined || outcome.kind === 'refused' || inFlight.current) return;
+    if (outcome === undefined || !('undo' in outcome) || inFlight.current) return;
     inFlight.current = true;
     setUndoing(true);
     const reply = await send(outcome.undo);

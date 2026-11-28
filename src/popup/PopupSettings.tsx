@@ -130,18 +130,20 @@ export function PopupSettings({ tabUrl, opensOn, onBack }: PopupSettingsProps) {
 }
 
 interface SettingsGearProps {
+  disabled?: boolean;
   onClick(): void;
   onFocusChange(focused: boolean): void;
 }
 
 /** The gear that opens the popup's settings, drawn inline so nothing loads from outside the package (R6). */
-export function SettingsGear({ onClick, onFocusChange }: SettingsGearProps) {
+export function SettingsGear({ disabled = false, onClick, onFocusChange }: SettingsGearProps) {
   return (
     <button
       type="button"
       className="icon-button settings-gear"
       aria-label="Settings"
       title="Settings"
+      aria-disabled={disabled || undefined}
       onClick={onClick}
       onFocus={() => onFocusChange(true)}
       onBlur={() => onFocusChange(false)}

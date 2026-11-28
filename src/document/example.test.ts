@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { EXAMPLE_DOCUMENT, isEmptyDocument, loadExample } from './example';
+import { EXAMPLE_DOCUMENT, isEmptyDocument, loadExample, unloadExample } from './example';
 import { readDocument } from './grammar';
 import { findSections } from './sections';
 
@@ -23,4 +23,11 @@ test('the example is loaded only into an empty document, and writes lines 1 to 1
   expect(loadExample(' \n\t\n')).toEqual({ kind: 'applied', document: EXAMPLE_DOCUMENT, first: 1, last: 12 });
   expect(loadExample('\\ notes\n')).toEqual({ kind: 'not-empty' });
   expect(loadExample('a  x:1\n')).toEqual({ kind: 'not-empty' });
+});
+
+test('unloading the example restores an empty or whitespace-only former string only while the document still matches F11', () => {
+  expect(unloadExample(EXAMPLE_DOCUMENT, '')).toEqual({ kind: 'applied', document: '' });
+  expect(unloadExample(EXAMPLE_DOCUMENT, ' \n\t\n')).toEqual({ kind: 'applied', document: ' \n\t\n' });
+  expect(unloadExample(`${EXAMPLE_DOCUMENT}extra  https://e.example/\n`, '')).toEqual({ kind: 'stale' });
+  expect(unloadExample(EXAMPLE_DOCUMENT, 'a  https://a.example/\n')).toEqual({ kind: 'stale' });
 });

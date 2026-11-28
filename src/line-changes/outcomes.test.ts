@@ -1,13 +1,14 @@
 import { describe, expect, test } from 'vitest';
+import { EXAMPLE_DOCUMENT } from '../document/example';
 import type { UndoReply, UndoRequest } from '../requests';
-import { confirmationText, insertedOutcome, lineMoved, movedOutcome, offersUndo, outcomeOfUndo, removedOutcome, rewrittenOutcome, undoFooter, undoLabel, type Outcome } from './outcomes';
+import { confirmationText, insertedOutcome, lineMoved, loadedExampleOutcome, movedOutcome, offersUndo, outcomeOfUndo, removedOutcome, rewrittenOutcome, undoFooter, undoLabel, type Outcome } from './outcomes';
 
 const LINE = 'stocks               https://s.example/   \\ daily';
 const FORMER = 'stock  https://s.example/';
 
-/** `outcome`'s Undo, failing for a refusal, which offers none. */
+/** `outcome`'s Undo, failing for an outcome that offers none. */
 function undoOf(outcome: Outcome): UndoRequest {
-  if (outcome.kind === 'refused') throw new Error(`refused: ${outcome.message}`);
+  if (!('undo' in outcome)) throw new Error(`no undo for ${outcome.kind}`);
   return outcome.undo;
 }
 
@@ -38,6 +39,28 @@ describe('each stored change offers the inverse request as its Undo, built from 
     if (moved.kind === 'moved') expect(lineMoved(moved)).toEqual({ line: 2, text: LINE });
     // The text as it now reads, which a lone CR joined to an ending it gained leaves one CR shorter, is what the Undo names.
     expect(undoOf(movedOutcome({ kind: 'applied', line: 1, text: 'b u:2', from: 2 }))).toEqual({ kind: 'undo', act: 'move-back', line: 1, text: 'b u:2', to: 2 });
+  });
+
+  test('loading example mappings confirms the 7 loaded mappings and offers unload-example Undo without a recursive Undo after it', () => {
+    const loaded = loadedExampleOutcome({ kind: 'applied', text: EXAMPLE_DOCUMENT, first: 1, last: 12, former: ' \n\t' });
+    expect(loaded).toEqual({ kind: 'loaded-example', count: 7, undo: { kind: 'undo', act: 'unload-example', former: ' \n\t' } });
+    expect(confirmationText(loaded)).toBe('Loaded 7 example mappings');
+    if ('undo' in loaded) expect(undoLabel(loaded)).toBe('Undo loading example mappings');
+    expect(undoFooter(loaded, false)).toBe('Enter undoes loading example mappings');
+    expect(undoFooter(loaded, true)).toBe('Undoing · Enter does nothing until it is stored');
+    expect(offersUndo({ id: 1, outcome: loaded })).toBe(true);
+
+    const unloaded = outcomeOfUndo(undoOf(loaded), { kind: 'unloaded-example' });
+    expect(unloaded).toEqual({ kind: 'unloaded-example', former: ' \n\t' });
+    expect(confirmationText(unloaded)).toBe('Removed example mappings');
+    expect(offersUndo({ id: 2, outcome: unloaded })).toBe(false);
+
+    expect(confirmationText(outcomeOfUndo(undoOf(loaded), { kind: 'stale', document: 'x  https://x.example/\n' }))).toBe(
+      'Not undone: the document was changed since. Nothing was stored.',
+    );
+    expect(confirmationText(outcomeOfUndo(undoOf(loaded), { kind: 'storage-failed', message: 'quota' }))).toBe(
+      'Not undone: nothing was stored. Chrome said: quota',
+    );
   });
 });
 
@@ -109,7 +132,7 @@ describe('the confirmation names the name and the line (L2), and its Undo says w
   for (const [outcome, text, label, footer] of cases) {
     test(outcome.kind, () => {
       expect(confirmationText(outcome)).toBe(text);
-      if (outcome.kind !== 'refused') expect(undoLabel(outcome)).toBe(label);
+      if ('undo' in outcome) expect(undoLabel(outcome)).toBe(label);
       expect(undoFooter(outcome, false)).toBe(footer);
       expect(undoFooter(outcome, true)).toBe('Undoing · Enter does nothing until it is stored');
       expect(offersUndo({ id: 1, outcome })).toBe(true);

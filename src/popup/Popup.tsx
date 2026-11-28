@@ -23,11 +23,26 @@ import { readMappings, readUsage } from '../stored-document';
 import { Confirmation, useConfirmationLifetime, useUndo } from '../line-changes/Confirmation';
 import { useFieldLine } from '../line-changes/field-line';
 import type { NameSubject } from '../line-changes/NameForm';
-import { offersUndo, undoFooter } from '../line-changes/outcomes';
+import { loadedExampleOutcome, offersUndo, undoFooter } from '../line-changes/outcomes';
 import { ThisPage } from '../line-changes/ThisPage';
 import { FirstRun } from './FirstRun';
 import { outsideWindow, WINDOW_ROWS } from './list-state';
-import { editControlsOf, editedLine, footer, initialState, isEditKey, jumpRequest, MODE_LABEL, notOpened, otherMode, reduce, shouldPreventEditKey, type Opener, type Stored } from './popup-state';
+import {
+  editControlsOf,
+  editedLine,
+  footer,
+  initialState,
+  isEditKey,
+  jumpRequest,
+  MODE_LABEL,
+  notLoadedExample,
+  notOpened,
+  otherMode,
+  reduce,
+  shouldPreventEditKey,
+  type Opener,
+  type Stored,
+} from './popup-state';
 import { PopupNameForm } from './PopupNameForm';
 import { PopupRowEditor } from './PopupRowEditor';
 import { PopupSettings, SettingsGear } from './PopupSettings';
@@ -60,8 +75,9 @@ export function Popup() {
 
   const ready = state.stored !== undefined && state.opener !== undefined;
   // Shown only once the popup knows whether it opened for the Name form, so keys typed until then go to the search
-  // box; and not while a jump awaits its reply, whose refusal search says (G6).
-  const firstRun = ready && state.view.kind === 'search' && !state.jumping && isEmptyDocument(state.stored!.document);
+  // box; not while a jump awaits its reply, whose refusal search says (G6); and kept mounted while load-example
+  // awaits its reply so storage.onChanged arriving first does not unmount FirstRun before the confirmation lands.
+  const firstRun = ready && state.view.kind === 'search' && !state.jumping && (state.loadingExample || isEmptyDocument(state.stored!.document));
   // Shown once the popup is ready, as the first run is: until then Enter does nothing, as the footer says.
   const notice = useUpgradeNotice(ready && state.stored!.upgradeNotice);
 
@@ -94,8 +110,9 @@ export function Popup() {
   // sends nothing, and search shows no other view, so a refusal is said where the user is (G4, G6, G26). A ref,
   // since a held Enter's repeats can arrive before the popup draws the pending state.
   const jumpPending = useRef(false);
+  const loadExamplePending = useRef(false);
   const jump = async (row: MappingRow, mode: OpenMode) => {
-    if (!ready || jumpPending.current) return;
+    if (!ready || jumpPending.current || loadExamplePending.current) return;
     const request = jumpRequest(row, mode, state.opener);
     if (request === undefined) {
       dispatch({ kind: 'message', message: 'Not opened: Chrome did not say which tab this popup was opened on.' });
@@ -109,20 +126,32 @@ export function Popup() {
     dispatch({ kind: 'jump-refused', message: notOpened(reply) });
   };
 
+  // Coordinated at Popup lifetime so FirstRun navigation waits while load-example is in flight and the
+  // confirmation lands cleanly even when storage.onChanged arrives before the worker reply (G15, G21).
+  const loadExample = async () => {
+    if (!ready || jumpPending.current || loadExamplePending.current) return;
+    loadExamplePending.current = true;
+    dispatch({ kind: 'load-example-sent' });
+    const reply = await send({ kind: 'load-example' });
+    loadExamplePending.current = false;
+    if (reply.kind === 'applied') dispatch({ kind: 'load-example-done', outcome: loadedExampleOutcome(reply), document: reply.text, now: Date.now() });
+    else dispatch({ kind: 'load-example-refused', message: notLoadedExample(reply) });
+  };
+
   // The Name form opens only once the popup knows the document and the page it names.
   const openForm = (name: string) => {
-    if (ready && !jumpPending.current) dispatch({ kind: 'name', name });
+    if (ready && !jumpPending.current && !loadExamplePending.current) dispatch({ kind: 'name', name });
   };
   // Settings open, like the form, only once the popup knows whether its opening asked for the form instead.
   const openSettings = () => {
-    if (ready && !jumpPending.current) dispatch({ kind: 'settings' });
+    if (ready && !jumpPending.current && !loadExamplePending.current) dispatch({ kind: 'settings' });
   };
   // The Name row opens the form with its text, whatever the mode (G4); every other row opens its mapping.
   const act = (row: SearchRow, mode: OpenMode) => (row.group === 'name' ? openForm(row.name) : void jump(row, mode));
   // The one way a line's editor opens: on `line` as the read this popup shows holds it, its number and exact
   // text from that one read, which no later read moves (G13); with the argument row's argument, else none.
   const openEditor = (line: number, argument: string | null) => {
-    const anchor = ready && !jumpPending.current ? anchorAt(state.stored!.document, line) : undefined;
+    const anchor = ready && !jumpPending.current && !loadExamplePending.current ? anchorAt(state.stored!.document, line) : undefined;
     if (anchor !== undefined) dispatch({ kind: 'edit', anchor, argument });
   };
 
@@ -138,7 +167,7 @@ export function Popup() {
     // A key that ends an input method's composition belongs to the composition.
     if (event.isComposing) return;
     if (event.key === 'Escape') {
-      if (!event.defaultPrevented) window.close();
+      if (!event.defaultPrevented && !loadExamplePending.current) window.close();
     } else if (state.view.kind !== 'search') return;
     else if (isEditKey(event)) {
       const acted = firstRun ? null : selection.actedOn();
@@ -252,7 +281,7 @@ export function Popup() {
       own={confirmation}
       undoing={undoing}
       onUndo={() => {
-        if (!jumpPending.current) void undo();
+        if (!jumpPending.current && !loadExamplePending.current) void undo();
       }}
       onUndoFocus={(focused) => dispatch({ kind: 'focused', focused: focused ? 'undo' : null })}
       onTyping={() => searchBox.current?.focus()}
@@ -263,12 +292,14 @@ export function Popup() {
     return (
       <FirstRun
         ready={ready}
+        loading={state.loadingExample}
         confirmation={shownConfirmation}
         undoFooter={state.focused === 'undo' && state.confirmed !== null ? undoFooter(state.confirmed.outcome, undoing) : undefined}
         message={state.message}
         notice={notice}
         namePage={namePage}
         onNamePage={() => openForm('')}
+        onLoadExample={() => void loadExample()}
         onSettings={openSettings}
         onMessage={(message) => dispatch({ kind: 'message', message })}
       />

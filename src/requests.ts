@@ -1,5 +1,6 @@
 // What the extension's pages ask the service worker, the only writer, to do, and what it answers. Every
 // request and reply is declared here once, and pages send them only through `send`.
+import { isEmptyDocument } from './document/example';
 import type { DocumentError } from './document/grammar';
 import type { EndingGiven } from './document/line-edits';
 import type { MoveDirection } from './document/moving';
@@ -70,12 +71,14 @@ export type MoveRequest = { kind: 'move'; line: number; text: string; direction:
  * `restore` is refused while another mapping line has the name it writes, and is `stale` when its text would
  * not read there as one mapping line; a `move-back` is refused when it would pass a line with its name.
  */
-export type UndoRequest = { kind: 'undo'; line: number; text: string } & (
-  | { act: 'remove'; endingGiven?: EndingGiven }
-  | { act: 'reinsert' }
-  | { act: 'restore'; former: string }
-  | { act: 'move-back'; to: number }
-);
+export type UndoRequest =
+  | ({ kind: 'undo'; line: number; text: string } & (
+      | { act: 'remove'; endingGiven?: EndingGiven }
+      | { act: 'reinsert' }
+      | { act: 'restore'; former: string }
+      | { act: 'move-back'; to: number }
+    ))
+  | { kind: 'undo'; act: 'unload-example'; former: string };
 
 /**
  * A Text view's Save (G17, G18): stores `text`, exactly as given, in place of the stored document, only while
@@ -186,6 +189,8 @@ export type UndoReply =
    * `move-back` alone, is the number the line had where it was found, which its own Undo moves it back to.
    */
   | { kind: 'applied'; line: number; text: string; endingGiven?: EndingGiven; from?: number }
+  /** Stored: the example document was replaced with its prior empty or whitespace-only text. */
+  | { kind: 'unloaded-example' }
   | Stale
   /** Another mapping line has the name the line would have again: `line` is its number. Nothing was stored. */
   | { kind: 'name-taken'; line: number }
@@ -201,8 +206,8 @@ export type ReplaceReply =
   | StorageFailed;
 
 export type LoadExampleReply =
-  /** Stored: the text, and the first and last lines it wrote. */
-  | { kind: 'applied'; text: string; first: number; last: number }
+  /** Stored: the text, the first and last lines it wrote, and the prior empty or whitespace-only text it replaced. */
+  | { kind: 'applied'; text: string; first: number; last: number; former: string }
   /** The document holds more than whitespace; nothing was stored. */
   | { kind: 'not-empty' }
   | StorageFailed;
@@ -274,6 +279,7 @@ export function isRequest(value: unknown): value is Request {
     case 'move':
       return isLineNumber(value.line) && typeof value.text === 'string' && (value.direction === 'up' || value.direction === 'down');
     case 'undo':
+      if (value.act === 'unload-example') return typeof value.former === 'string' && isEmptyDocument(value.former);
       if (!isLineNumber(value.line) || typeof value.text !== 'string') return false;
       if (value.act === 'remove') return value.endingGiven === undefined || isEndingGiven(value.endingGiven);
       if (value.act === 'restore') return typeof value.former === 'string';
@@ -340,6 +346,7 @@ function isReplyTo(request: Request, value: unknown): boolean {
       if (value.kind === 'immovable') return typeof value.document === 'string';
       return isStale(value);
     case 'undo':
+      if (request.act === 'unload-example') return value.kind === 'unloaded-example' || isStale(value);
       // Only a move back says where it found its line, and it never gives an ending.
       if (value.kind === 'applied' && request.act === 'move-back') return isChangedLine(value) && isLineNumber(value.from) && value.endingGiven === undefined;
       if (value.kind === 'applied') return isChangedLine(value) && hasEndingGiven(value) && value.from === undefined;
@@ -350,7 +357,8 @@ function isReplyTo(request: Request, value: unknown): boolean {
       if (value.kind === 'changed') return typeof value.document === 'string';
       return value.kind === 'invalid' && isDocumentError(value);
     case 'load-example':
-      if (value.kind === 'applied') return typeof value.text === 'string' && isLineNumber(value.first) && isLineNumber(value.last);
+      if (value.kind === 'applied')
+        return typeof value.text === 'string' && isLineNumber(value.first) && isLineNumber(value.last) && typeof value.former === 'string' && isEmptyDocument(value.former);
       return value.kind === 'not-empty';
     case 'jump':
       return value.kind === 'opened' || (value.kind === 'failed' && typeof value.message === 'string');

@@ -34,3 +34,11 @@ export function loadExample(document: string): LoadExampleResult {
   if (!isEmptyDocument(document)) return { kind: 'not-empty' };
   return { kind: 'applied', document: EXAMPLE_DOCUMENT, first: 1, last: splitLines(EXAMPLE_DOCUMENT).length - 1 };
 }
+
+export type UnloadExampleResult = { kind: 'applied'; document: string } | { kind: 'stale' };
+
+/** Restores an empty or whitespace-only `former` document only while `document` is still F11's example document. */
+export function unloadExample(document: string, former: string): UnloadExampleResult {
+  if (!isEmptyDocument(former) || document !== EXAMPLE_DOCUMENT) return { kind: 'stale' };
+  return { kind: 'applied', document: former };
+}

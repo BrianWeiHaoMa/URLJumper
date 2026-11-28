@@ -78,7 +78,7 @@ export function editorPlace(document: string, anchor: Anchor): Place {
  * change left, or where a removed line was; a refused Undo where the confirmation it replaces stood, `shown`.
  */
 export function confirmationPlace(outcome: Outcome, shown: Place): Place {
-  if (outcome.kind === 'refused') return shown;
+  if (!('line' in outcome)) return shown;
   return { kind: outcome.kind === 'removed' ? 'before' : 'after', line: outcome.line };
 }
 

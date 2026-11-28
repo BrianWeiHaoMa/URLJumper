@@ -279,12 +279,14 @@ test("both hosts show the shortcuts Chrome has assigned, a reassigned one includ
     ['Open URLJumper; Enter opens in a new tab', 'Alt+J'],
     ['Open URLJumper; Enter opens in this tab', 'Alt+M'],
     // Chrome keeps Alt+Shift+N for itself here, so it assigned none (E6).
-    ['Name this page in URLJumper', 'Not set'],
+    ['Name this page in URLJumper', 'No shortcut set'],
   ];
   for (const page of [popup, options]) {
     await expect
       .poll(() => page.locator('.shortcut').evaluateAll((rows) => rows.map((row) => [row.querySelector('dt')!.textContent, row.querySelector('dd')!.textContent])))
       .toEqual(expected);
+    await expect(page.locator('.shortcut dd').nth(2)).toHaveClass('shortcut-unset');
+    await expect(page.locator('.shortcuts-hint')).toHaveText('Chrome reserves Alt+Shift+N; + and right-click work without a shortcut.');
   }
   await checkFitAndAccessibility(popup);
 
@@ -316,4 +318,39 @@ test("an open options page shows a shortcut changed on Chrome's page once the us
   }, extension.url('options.html'));
   await expect.poll(() => options.evaluate(() => document.hasFocus())).toBe(true);
   await expect.poll(newTabKey).toBe('Alt+J');
+});
+
+test('Preferences pre-renders all three shortcut rows with stable height across chrome.commands.getAll() resolution and hides the hint once all are set', async ({ extension }) => {
+  await extension.seedStorage({ mappings: DOC });
+  const options = await extension.context.newPage();
+  await options.addInitScript(() => {
+    const original = chrome.commands.getAll.bind(chrome.commands);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    (window as unknown as { __releaseCommands: () => void }).__releaseCommands = release;
+    chrome.commands.getAll = (() => gate.then(() => original())) as typeof chrome.commands.getAll;
+  });
+  await options.goto(extension.url('options.html'));
+  await expect(order(options)).toBeVisible();
+  await expect(options.locator('.shortcut')).toHaveCount(3);
+  const before = await options.evaluate(() => ({
+    listHeight: Math.round(document.querySelector('.shortcuts')!.getBoundingClientRect().height),
+    buttonTop: Math.round(document.querySelector('.shortcuts ~ button')!.getBoundingClientRect().top),
+  }));
+  await options.evaluate(() => (window as unknown as { __releaseCommands: () => void }).__releaseCommands());
+  await expect(options.locator('.shortcut dd').first()).toHaveText('Alt+N');
+  const after = await options.evaluate(() => ({
+    listHeight: Math.round(document.querySelector('.shortcuts')!.getBoundingClientRect().height),
+    buttonTop: Math.round(document.querySelector('.shortcuts ~ button')!.getBoundingClientRect().top),
+  }));
+  expect(after).toEqual(before);
+  await expect(options.locator('.shortcuts-hint')).toBeVisible();
+
+  await assignShortcut(extension.context, extension.id, 'name-this-page', 'Alt+Shift+K');
+  await options.reload();
+  await options.evaluate(() => (window as unknown as { __releaseCommands: () => void }).__releaseCommands());
+  await expect(options.locator('.shortcut dd').nth(2)).toHaveText('Alt+Shift+K');
+  await expect(options.locator('.shortcuts-hint')).toHaveCount(0);
 });

@@ -8,8 +8,19 @@ import './settings.css';
 
 /** Chrome's page for changing extensions' shortcuts. An extension page's link to it opens nothing, so a button opens it in a tab. */
 const SHORTCUTS_PAGE = 'chrome://extensions/shortcuts';
-/** F5's commands, in its order. */
-const COMMANDS = ['open-new-tab', 'open-same-tab', 'name-this-page'];
+/** F5's commands in its order; descriptions are read synchronously from the manifest so all three rows render immediately without vertical jump. */
+const COMMAND_NAMES = ['open-new-tab', 'open-same-tab', 'name-this-page'] as const;
+
+interface ShortcutRow {
+  name: string;
+  description: string;
+  shortcut: string;
+}
+
+function initialShortcuts(): ShortcutRow[] {
+  const manifestCommands = chrome.runtime.getManifest().commands ?? {};
+  return COMMAND_NAMES.map((name) => ({ name, description: manifestCommands[name]?.description ?? name, shortcut: '' }));
+}
 
 /** In-popup keyboard shortcuts (G5, P1), shown in Preferences and omitted in FirstRun. */
 const IN_POPUP_SHORTCUTS = [
@@ -27,13 +38,22 @@ interface ShortcutsProps {
 }
 
 export function Shortcuts({ showInPopup = false, onFocusChange, onMessage }: ShortcutsProps) {
-  const [shortcuts, setShortcuts] = useState<chrome.commands.Command[]>([]);
+  const [shortcuts, setShortcuts] = useState<ShortcutRow[]>(initialShortcuts);
 
   // The keys Chrome has assigned now, never the suggested ones, which Chrome may have left unassigned (E6).
   // Chrome answers reads in the order they were made, so the last shows the latest.
   useEffect(() => {
     const read = () =>
-      void chrome.commands.getAll().then((all) => setShortcuts(COMMANDS.flatMap((name) => all.filter((command) => command.name === name))));
+      void chrome.commands.getAll().then((all) => {
+        const byName = new Map(all.map((command) => [command.name, command]));
+        const manifestCommands = chrome.runtime.getManifest().commands ?? {};
+        setShortcuts(
+          COMMAND_NAMES.map((name) => {
+            const live = byName.get(name);
+            return { name, description: live?.description || manifestCommands[name]?.description || name, shortcut: live?.shortcut ?? '' };
+          }),
+        );
+      });
     const readIfShown = () => {
       if (document.visibilityState === 'visible') read();
     };
@@ -50,16 +70,19 @@ export function Shortcuts({ showInPopup = false, onFocusChange, onMessage }: Sho
     chrome.tabs.create({ url: SHORTCUTS_PAGE }).catch((error: unknown) => onMessage(`Chrome's shortcuts page did not open. Chrome said: ${chromeMessage(error)}`));
   };
 
+  const hasUnassigned = shortcuts.some((command) => command.shortcut === '');
+
   return (
     <>
       <dl className="shortcuts">
         {shortcuts.map((command) => (
           <div key={command.name} className="shortcut">
             <dt>{command.description}</dt>
-            <dd>{command.shortcut || 'Not set'}</dd>
+            <dd className={command.shortcut === '' ? 'shortcut-unset' : undefined}>{command.shortcut || 'No shortcut set'}</dd>
           </div>
         ))}
       </dl>
+      {hasUnassigned && <p className="shortcuts-hint">Chrome reserves Alt+Shift+N; + and right-click work without a shortcut.</p>}
       <button type="button" className="settings-button" onClick={openShortcutsPage} onFocus={() => onFocusChange(true)} onBlur={() => onFocusChange(false)}>
         Change shortcuts in Chrome
       </button>

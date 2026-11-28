@@ -74,6 +74,8 @@ test("Load example mappings stores F11's text, and search lists its mappings in 
   await popup.keyboard.press('Enter');
 
   await expect(popup.locator('[role=option] .row-name')).toHaveText(['mail', 'cal', 'news', 'g', 'yt', 'wiki', 'team calendar']);
+  await expect(popup.getByRole('status')).toHaveText('Loaded 7 example mappings');
+  await expect(popup.locator('.confirmation').getByRole('button', { name: 'Undo loading example mappings' })).toBeVisible();
   expect((await extension.readStorage()).mappings).toBe(exampleFromSpecification());
   await expect(firstRun(popup)).toHaveCount(0);
   await expect(loadExample(popup)).toHaveCount(0);
@@ -85,7 +87,7 @@ test("Load example mappings stores F11's text, and search lists its mappings in 
   await expect(loadExample(next.popup)).toHaveCount(0);
 });
 
-test('while the load awaits the worker, the first run fits and passes the accessibility pass', async ({ extension, site }) => {
+test('while the load awaits the worker, FirstRun controls wait, Escape stays open, and the view passes fit and accessibility', async ({ extension, site }) => {
   await extension.seedStorage({});
   const { popup } = await popupOnNewPage(extension, site);
   // The load reads the document first; held there, it stays in flight for the rest of the check.
@@ -94,6 +96,14 @@ test('while the load awaits the worker, the first run fits and passes the access
   await popup.keyboard.press('Enter');
   await expect(footer(popup)).toHaveText('Loading · Enter does nothing until it is stored');
   await expect(loadExample(popup)).toHaveAttribute('aria-disabled', 'true');
+  await expect(namePage(popup)).toHaveAttribute('aria-disabled', 'true');
+  await expect(popup.getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-disabled', 'true');
+  // Clicking Name this page or Settings, or pressing Escape, does not leave FirstRun while load-example is in flight.
+  await namePage(popup).click({ force: true });
+  await popup.getByRole('button', { name: 'Settings' }).click({ force: true });
+  await popup.keyboard.press('Escape');
+  expect(popup.isClosed()).toBe(false);
+  await expect(firstRun(popup)).toBeVisible();
   await checkFitAndAccessibility(popup);
   await expect(footer(popup)).toHaveText('Loading · Enter does nothing until it is stored');
 });
@@ -170,7 +180,7 @@ test("the shortcuts shown are those Chrome has assigned now, a reassigned one in
     popup.locator('.shortcut').evaluateAll((rows) => rows.map((row) => [row.querySelector('dt')!.textContent, row.querySelector('dd')!.textContent]));
   const expected = async () => {
     const assigned = await assignedShortcuts(extension.worker);
-    return commands.map((name) => [manifest.commands[name]!.description, assigned[name] || 'Not set']);
+    return commands.map((name) => [manifest.commands[name]!.description, assigned[name] || 'No shortcut set']);
   };
 
   await extension.seedStorage({});
@@ -178,13 +188,21 @@ test("the shortcuts shown are those Chrome has assigned now, a reassigned one in
   // Chrome keeps Alt+Shift+N for itself here, so it assigned none (E6).
   expect((await assignedShortcuts(extension.worker))['name-this-page']).toBe('');
   await expect.poll(() => shown(popup)).toEqual(await expected());
-  expect((await shown(popup))[2]).toEqual(['Name this page in URLJumper', 'Not set']);
+  expect((await shown(popup))[2]).toEqual(['Name this page in URLJumper', 'No shortcut set']);
+  await expect(popup.locator('.shortcut dd').nth(2)).toHaveClass('shortcut-unset');
+  await expect(popup.locator('.shortcuts-hint')).toHaveText('Chrome reserves Alt+Shift+N; + and right-click work without a shortcut.');
+  await expect(popup.locator('.first-run-tip')).toHaveText("Tip: type uj and a space in Chrome's address bar to jump without the popup.");
+  await expect(popup.locator('.first-run-tip kbd')).toHaveText('uj');
   await popup.close();
 
   await assignShortcut(extension.context, extension.id, 'open-new-tab', 'Alt+J');
+  await assignShortcut(extension.context, extension.id, 'name-this-page', 'Alt+Shift+K');
   const next = await popupOnNewPage(extension, site, 'After the shortcut changed');
   await expect.poll(() => shown(next.popup)).toEqual(await expected());
   expect((await shown(next.popup))[0]).toEqual(['Open URLJumper; Enter opens in a new tab', 'Alt+J']);
+  expect((await shown(next.popup))[2]).toEqual(['Name this page in URLJumper', 'Alt+Shift+K']);
+  // When all three shortcuts are assigned, the unassigned-shortcut hint is hidden.
+  await expect(next.popup.locator('.shortcuts-hint')).toHaveCount(0);
 
   const button = next.popup.getByRole('button', { name: 'Change shortcuts in Chrome' });
   await button.focus();
@@ -222,4 +240,57 @@ test('the first run fits the popup with a long confirmation, and with a message,
   await expect(popup.getByRole('alert')).toBeVisible();
   await expect(popup.locator('.confirmation')).toHaveCount(0);
   expect(await fits()).toEqual(whole);
+});
+
+test('FirstRun pre-renders all three shortcut rows with stable height across chrome.commands.getAll() resolution', async ({ extension }) => {
+  await extension.seedStorage({});
+  const popup = await extension.context.newPage();
+  await popup.addInitScript(() => {
+    const original = chrome.commands.getAll.bind(chrome.commands);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    (window as unknown as { __releaseCommands: () => void }).__releaseCommands = release;
+    chrome.commands.getAll = (() => gate.then(() => original())) as typeof chrome.commands.getAll;
+  });
+  await popup.goto(extension.url('popup.html'));
+  await expect(firstRun(popup)).toBeVisible();
+  await expect(popup.locator('.shortcut')).toHaveCount(3);
+  const before = await popup.evaluate(() => ({
+    listHeight: Math.round(document.querySelector('.shortcuts')!.getBoundingClientRect().height),
+    sectionHeight: Math.round(document.querySelector('.first-run-shortcuts')!.getBoundingClientRect().height),
+    buttonTop: Math.round(document.querySelector('.first-run-shortcuts button')!.getBoundingClientRect().top),
+  }));
+  await popup.evaluate(() => (window as unknown as { __releaseCommands: () => void }).__releaseCommands());
+  await expect(popup.locator('.shortcut dd').first()).toHaveText('Alt+N');
+  const after = await popup.evaluate(() => ({
+    listHeight: Math.round(document.querySelector('.shortcuts')!.getBoundingClientRect().height),
+    sectionHeight: Math.round(document.querySelector('.first-run-shortcuts')!.getBoundingClientRect().height),
+    buttonTop: Math.round(document.querySelector('.first-run-shortcuts button')!.getBoundingClientRect().top),
+  }));
+  expect(after).toEqual(before);
+});
+
+test.describe('FirstRun with UpgradeNotice and docked confirmation at 125% displayScale', () => {
+  test.use({ displayScale: 1.25 });
+
+  test('fits and passes accessibility with the uj tip, shortcut hint, UpgradeNotice, and docked confirmation', async ({ extension, site }) => {
+    await extension.seedStorage({ upgradeNotice: 'pending' });
+    const { popup } = await popupOnNewPage(extension, site);
+    await expect(firstRun(popup)).toBeVisible();
+    await expect(popup.locator('.upgrade-notice')).toBeVisible();
+    await expect(popup.locator('.first-run-tip')).toBeVisible();
+    await expect(popup.locator('.shortcuts-hint')).toBeVisible();
+    await checkFitAndAccessibility(popup);
+
+    // Load example mappings, then Undo back to FirstRun so the docked confirmation renders alongside UpgradeNotice.
+    await loadExample(popup).click();
+    await expect(popup.getByRole('status')).toHaveText('Loaded 7 example mappings');
+    await checkFitAndAccessibility(popup);
+    await popup.locator('.confirmation').getByRole('button', { name: 'Undo loading example mappings' }).click();
+    await expect(firstRun(popup)).toBeVisible();
+    await expect(popup.getByRole('status')).toHaveText('Removed example mappings');
+    await checkFitAndAccessibility(popup);
+  });
 });
