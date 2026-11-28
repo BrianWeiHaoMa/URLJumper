@@ -1,8 +1,8 @@
 // The one validation of a mapping's name, URL, and note that the Name form, the row editors, and the worker
 // all call (G8, G14), so none of them can store or offer what another would refuse. Values are made
 // well-formed first, a lone surrogate becoming U+FFFD as `chrome.storage.local` stores it. G8 checks the name
-// once trimmed; the URL and the note are checked as given, so a line break at a note's edge is refused, and
-// the note is written trimmed.
+// and URL once trimmed; the note is checked as given, so a line break at a note's edge is refused, and
+// written trimmed.
 import { comparableName, hasScheme, type Mapping } from './grammar';
 
 export interface MappingFields {
@@ -19,7 +19,7 @@ export type FieldProblem =
   | { field: 'note'; rule: 'line-break' };
 
 export type Validation =
-  /** `fields` as the line will hold them: well-formed, the name and the note trimmed. */
+  /** `fields` as the line will hold them: well-formed, the name, URL, and note trimmed. */
   | { kind: 'valid'; fields: MappingFields }
   | ({ kind: 'invalid' } & FieldProblem)
   /** Another mapping line has the name, compared as the grammar compares names; `line` is its number. */
@@ -53,9 +53,9 @@ export function checkMapping(fields: MappingFields, mappings: readonly Mapping[]
   return { problem: nameProblem(name) ?? urlProblem(url) ?? noteProblem(note) ?? null, takenBy: holderOfName(mappings, name) ?? null };
 }
 
-/** The values as they are checked: well-formed, the name trimmed. */
+/** The values as they are checked: well-formed, the name and URL trimmed. */
 function wellFormed(fields: MappingFields): MappingFields {
-  return { name: fields.name.toWellFormed().trim(), url: fields.url.toWellFormed(), note: fields.note.toWellFormed() };
+  return { name: fields.name.toWellFormed().trim(), url: fields.url.toWellFormed().trim(), note: fields.note.toWellFormed() };
 }
 
 /** The mapping of `mappings` that already has `name`, compared as the grammar compares names; undefined when the name is free. */

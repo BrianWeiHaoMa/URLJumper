@@ -109,6 +109,8 @@
 .view {
   flex: 1 1 auto;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
   overflow-x: hidden;
   overflow-y: auto;
 }
@@ -119,6 +121,13 @@
 
 .view-content {
   padding: 6px;
+}
+
+.popup .view-content:has(> .text-view) {
+  box-sizing: border-box;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
 }
 
 /* The row editor's *Copy tab URL*, above its fields, which are inset as it is. */

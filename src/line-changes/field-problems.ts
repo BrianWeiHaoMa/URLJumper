@@ -15,7 +15,7 @@ export function fieldProblemText(problem: FieldProblem, line: number, url: strin
   if (problem.field === 'url') {
     if (problem.rule === 'whitespace') return `Line ${line}: a URL cannot contain spaces or other whitespace.`;
     if (problem.rule === 'backslash') return `Line ${line}: a URL cannot contain a backslash (\\), which starts a comment.`;
-    return url === '' ? `Line ${line} needs a URL.` : `Line ${line}: a URL must begin with a scheme, such as https:`;
+    return url.trim() === '' ? `Line ${line} needs a URL.` : `Line ${line}: a URL must begin with a scheme, such as https:`;
   }
   return `Line ${line}: a note cannot contain a line break.`;
 }

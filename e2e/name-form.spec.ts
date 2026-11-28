@@ -119,7 +119,8 @@ test('the Name this page button opens the form with an empty, focused name field
   await expect(nameField(popup)).toBeFocused();
   await expect(nameField(popup)).toHaveValue('');
   await expect(popup.locator('.subject-title')).toHaveText('Stock prices');
-  await expect(problem(popup)).toHaveText('Line 2 needs a name.');
+  await expect(problem(popup)).toHaveText('');
+  await expect(nameField(popup)).toHaveAttribute('aria-invalid', 'false');
   await expect(footer(popup)).toHaveText('Enter does nothing · Line 2 needs a name.');
   await checkFitAndAccessibility(popup);
   // Cancel goes back to search as it was.
@@ -295,7 +296,7 @@ test('the Section choice is offered only with headings, starts at End of documen
   await expect(popup.getByRole('option', { selected: true })).toHaveText('Work more');
   await expect(where(popup)).toHaveText('Line 4, at the end of the section "Work more"');
   await expect(previewLine(popup)).toHaveText(`new ${page.url()}`);
-  await expect(footer(popup)).toHaveText('Enter saves it as line 4');
+  await expect(footer(popup)).toHaveText('Enter chooses this section and moves to Save');
   await checkFitAndAccessibility(popup);
   // A click chooses too.
   await popup.getByRole('option', { name: 'Heading at line 5' }).click();
@@ -331,18 +332,20 @@ test('a long title and URL wrap: the form keeps its footer in view, nothing of i
   const shown = await popup.evaluate(() => {
     const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
     const view = document.querySelector('.view')!;
+    const preview = document.querySelector<HTMLElement>('.preview-line')!;
     return {
       footerInView: box('footer').bottom <= innerHeight && box('footer').top >= 0,
       headerInView: box('header').top >= 0,
       noPageOverflow: document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth,
       viewScrolls: view.scrollHeight > view.clientHeight && getComputedStyle(view).overflowY === 'auto',
-      uncut: [...document.querySelectorAll<HTMLElement>('.subject p, .preview-where, .preview-line, [role=option], footer, .form-problem, button')].every(
+      uncut: [...document.querySelectorAll<HTMLElement>('.subject p, .preview-where, [role=option], footer, .form-problem, button')].every(
         (element) => element.scrollWidth <= element.clientWidth,
       ),
+      previewScrolls: preview.scrollWidth > preview.clientWidth && preview.tabIndex === 0 && getComputedStyle(preview).overflowX === 'auto',
       titleWhole: document.querySelector('.subject-title')!.textContent,
     };
   });
-  expect(shown).toEqual({ footerInView: true, headerInView: true, noPageOverflow: true, viewScrolls: true, uncut: true, titleWhole: title });
+  expect(shown).toEqual({ footerInView: true, headerInView: true, noPageOverflow: true, viewScrolls: true, uncut: true, previewScrolls: true, titleWhole: title });
   await checkFitAndAccessibility(popup);
 });
 

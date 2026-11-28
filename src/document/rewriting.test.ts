@@ -87,7 +87,7 @@ describe('a rewrite whose values break G8 or G14 names the field and the rule, a
     [fields('a\nb', 'u:1'), { field: 'name', rule: 'line-break' }],
     [fields('a\rb', 'u:1'), { field: 'name', rule: 'line-break' }],
     [fields('a', 'u:1 x'), { field: 'url', rule: 'whitespace' }],
-    [fields('a', 'u:1\n'), { field: 'url', rule: 'whitespace' }],
+    [fields('a', 'u:1\nx'), { field: 'url', rule: 'whitespace' }],
     [fields('a', 'u:1\\x'), { field: 'url', rule: 'backslash' }],
     [fields('a', 'example.com/path'), { field: 'url', rule: 'no-scheme' }],
     [fields('a', 'u:1', 'a\nb'), { field: 'note', rule: 'line-break' }],
@@ -101,6 +101,11 @@ describe('a rewrite whose values break G8 or G14 names the field and the rule, a
 
   test('a line break at the edge of the name is trimmed away and accepted', () => {
     expect(rewriteMapping('a  u:1\n', anchor, fields('\nb\r\n', 'u:1'))).toMatchObject({ kind: 'applied', text: 'b  u:1' });
+  });
+
+  test('whitespace at the edge of the URL is trimmed away and accepted (G8, G14)', () => {
+    expect(rewriteMapping('a  u:1\n', anchor, fields('a', '  u:2  '))).toMatchObject({ kind: 'applied', text: 'a  u:2' });
+    expect(rewriteMapping('a  u:1\n', anchor, fields('a', '\nu:2\r\n'))).toMatchObject({ kind: 'applied', text: 'a  u:2' });
   });
 
   test('a backslash in the note is written as typed, and the line reads back with that note (F4)', () => {

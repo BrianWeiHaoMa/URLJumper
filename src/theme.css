@@ -32,6 +32,7 @@
   --line-control: light-dark(#8b8b9a, #6c6c7c);
   --line-disabled: light-dark(#c6c6d2, #3f3f4c);
   --line-accent: light-dark(#4b55d1, #8e98ff);
+  --line-alert: light-dark(#a32418, #f5948b);
   --line-this-tab: light-dark(#b07d16, #c99a3a);
 
   --focus: light-dark(#4b55d1, #8e98ff);
@@ -63,7 +64,8 @@ input:focus,
 textarea:focus,
 select:focus,
 [role="listbox"]:focus,
-.view:focus {
+.view:focus,
+.preview-line:focus {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }

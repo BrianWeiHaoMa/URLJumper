@@ -42,10 +42,12 @@ function fitProblems(popup: Page): Promise<string[]> {
       const [first, box] = [range.getBoundingClientRect(), element.getBoundingClientRect()];
       return first.left >= box.left - 0.5 && first.right <= box.right + 0.5;
     };
+    const viewBottom = visualViewport?.height ?? innerHeight;
+    const viewRight = visualViewport?.width ?? innerWidth;
     for (const part of [main.querySelector(':scope > header'), main.querySelector(':scope > footer')]) {
       if (!part) continue;
       const box = part.getBoundingClientRect();
-      if (box.top < 0 || box.left < 0 || box.bottom > innerHeight || box.right > innerWidth) problems.push(`not whole in view: ${described(part)}`);
+      if (box.top < -0.01 || box.left < -0.01 || box.bottom > viewBottom + 0.01 || box.right > viewRight + 0.01) problems.push(`not whole in view: ${described(part)}`);
     }
     const shortenedText = '.row-name, .row-url, .row-argument, .name-row-name, .list-name, .list-url, .list-note';
     for (const element of [main, ...main.querySelectorAll<HTMLElement>('*')]) {
@@ -92,7 +94,12 @@ function fitProblems(popup: Page): Promise<string[]> {
       }
       if (element.scrollWidth > element.clientWidth) {
         const shortened = element.matches(shortenedText) && style.textOverflow === 'ellipsis' && fromStart(element);
-        if (!shortened) problems.push(`cut across: ${described(element)}`);
+        const scrollable =
+          element.matches('.preview-line') &&
+          ['auto', 'scroll'].includes(style.overflowX) &&
+          element.tabIndex >= 0 &&
+          Boolean(element.getAttribute('aria-label'));
+        if (!shortened && !scrollable) problems.push(`cut across: ${described(element)}`);
       }
       // A box that scrolls along shows all of it; one that hides or clips it cuts.
       if (['hidden', 'clip'].includes(style.overflowY) && element.scrollHeight > element.clientHeight) problems.push(`cut along: ${described(element)}`);

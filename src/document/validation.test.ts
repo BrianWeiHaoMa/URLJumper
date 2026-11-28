@@ -48,8 +48,12 @@ describe('the URL (G8)', () => {
     for (const url of ['1a:x', 'é:x', ':x', 'x', '', 'K:x']) expect(check({ url }), url).toEqual({ kind: 'invalid', field: 'url', rule: 'no-scheme' });
   });
 
-  test('holds no whitespace, line breaks included, and is never trimmed', () => {
-    for (const url of [' https://x', 'https://x y', 'https://x ', 'https://x\n', 'https://x\r']) {
+  test('trims leading and trailing whitespace and refuses inner whitespace, line breaks included', () => {
+    for (const url of [' https://x', 'https://x ', '  https://x  ', '\thttps://x\r\n', 'https://x\u00A0']) {
+      expect(check({ url }), JSON.stringify(url)).toEqual({ kind: 'valid', fields: { name: 'a', url: 'https://x', note: '' } });
+    }
+    expect(check({ url: '   ' })).toEqual({ kind: 'invalid', field: 'url', rule: 'no-scheme' });
+    for (const url of ['https://x y', 'https://x\ty', 'https://x\u00A0y', 'https://x\ny', 'https://x\ry']) {
       expect(check({ url }), JSON.stringify(url)).toEqual({ kind: 'invalid', field: 'url', rule: 'whitespace' });
     }
   });

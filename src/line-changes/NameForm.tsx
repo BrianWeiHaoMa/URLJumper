@@ -60,23 +60,28 @@ export interface NameFormProps {
 }
 
 /** The controls whose focus changes what Enter does. */
-type FormControl = 'cancel' | 'this-page' | 'edit-instead';
+type FormControl = 'field' | 'save' | 'section' | 'preview' | 'cancel' | 'this-page' | 'edit-instead';
 
 export function NameForm({ document: stored, name: startName, subject, start, onSaved, onEdit, onCancel, cancelSays, onBusy, sayWhatEnterDoes }: NameFormProps) {
   const [name, setName] = useState(startName);
   const [url, setUrl] = useState(subject.kind === 'none' ? '' : (subject.url ?? ''));
   const [note, setNote] = useState('');
+  const [touched, setTouched] = useState({ name: false, url: false });
+  const [attempted, setAttempted] = useState(false);
   // The heading as named when chosen, found again by that identity at every read, never by its position (G9).
   const [heading, setHeading] = useState<HeadingIdentity | null>(null);
   // Why the last save stored nothing, until a value changes.
   const [refusal, setRefusal] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const previewLineRef = useRef<HTMLPreElement>(null);
   // What the last copy came to, until a value changes or Save is sent.
   const [said, setSaid] = useState<Said | null>(null);
-  const [focusedOn, setFocusedOn] = useState<FormControl | null>(null);
+  const [focusedOn, setFocusedOn] = useState<FormControl | null>('field');
   const [copyFocused, setCopyFocused] = useState<FieldName | null>(null);
-  const focusOn = (control: FormControl) => (focused: boolean) => setFocusedOn(focused ? control : null);
+  const focusOn = (control: FormControl) => (focused: boolean) =>
+    setFocusedOn((current) => (focused ? control : current === control ? null : current));
 
   const read = useMemo(() => readDocument(stored), [stored]);
   const sections = useMemo(() => namedSections(read.lines), [read]);
@@ -86,14 +91,26 @@ export function NameForm({ document: stored, name: startName, subject, start, on
   const point = insertionPoint(read.lines, heading);
   const tabUrl = subject.kind === 'link' ? subject.tabUrl : subject.kind === 'page' ? subject.url : undefined;
   const thisPage = tabUrl === undefined ? undefined : mappingOfPage(read.mappings, tabUrl);
-  const label = (section: Section) => headingName(read.lines, section.heading);
+  const optionLabels = useMemo(() => sectionOptionLabels(read.lines, sections), [read.lines, sections]);
   const chosen = heading === null ? undefined : findSection(read.lines, heading);
-  const options: SectionOption[] = [{ key: 'end', label: 'End of document' }, ...sections.map((section) => ({ key: `${section.heading.first}`, label: label(section) }))];
-  const chosenIndex = heading === null ? 0 : chosen === undefined ? null : 1 + sections.findIndex((section) => section.heading.first === chosen.heading.first);
-  const problem = result.kind === 'applied' ? null : problemText(result, point.after + 1, url, takenBy);
+  const chosenSectionIndex = chosen === undefined ? -1 : sections.findIndex((section) => section.heading.first === chosen.heading.first);
+  const options: SectionOption[] = [{ key: 'end', label: 'End of document' }, ...sections.map((section, index) => ({ key: `${section.heading.first}`, label: optionLabels[index]! }))];
+  const chosenIndex = heading === null ? 0 : chosenSectionIndex === -1 ? null : 1 + chosenSectionIndex;
+  // Pristine empty required fields stay neutral until edited or Save is attempted; Save remains aria-disabled,
+  // and a taken name is always shown beside an untouched empty URL (G8).
+  const pristineEmpty =
+    !attempted &&
+    result.kind === 'invalid' &&
+    ((result.field === 'name' && result.rule === 'empty' && !touched.name && name === '') ||
+      (result.field === 'url' && result.rule === 'no-scheme' && !touched.url && url === ''));
+  const shownProblem = result.kind === 'applied' ? null : problemText(result, point.after + 1, url, takenBy, pristineEmpty) || null;
 
   const save = async () => {
-    if (inFlight.current || result.kind !== 'applied') return;
+    if (inFlight.current) return;
+    if (result.kind !== 'applied') {
+      setAttempted(true);
+      return;
+    }
     inFlight.current = true;
     setSaving(true);
     onBusy?.(true);
@@ -122,7 +139,8 @@ export function NameForm({ document: stored, name: startName, subject, start, on
   const copy = (field: FieldName) => {
     if (!inFlight.current) copyField(field, { name, url, note }[field], setSaid);
   };
-  const change = (set: (value: string) => void) => (value: string) => {
+  const change = (field: FieldName, set: (value: string) => void) => (value: string) => {
+    if (field === 'name' || field === 'url') setTouched((current) => (current[field] ? current : { ...current, [field]: true }));
     setRefusal(null);
     setSaid(null);
     set(value);
@@ -142,25 +160,13 @@ export function NameForm({ document: stored, name: startName, subject, start, on
   useLayoutEffect(() => {
     if (document.activeElement !== document.body) return;
     start.current?.focus();
-    setFocusedOn(null);
+    setFocusedOn('field');
   }, [hasSections, takenBy?.line, thisPage?.key]);
 
-  // Enter saves wherever the focus is but on a button, which Enter activates instead; while Save is blocked
-  // it does nothing. It never reaches search's list.
-  const onKey = useRef<(event: KeyboardEvent) => void>(() => {});
-  onKey.current = (event) => {
-    if (event.isComposing || event.key !== 'Enter') return;
-    if (event.target instanceof Element && event.target.closest('button')) return;
-    event.preventDefault();
-    void save();
-  };
-  useLayoutEffect(() => {
-    const listener = (event: KeyboardEvent) => onKey.current(event);
-    document.addEventListener('keydown', listener);
-    return () => document.removeEventListener('keydown', listener);
-  }, []);
+  const previewText = result.kind === 'applied' ? result.text : null;
+  useOverflowTabIndex(previewLineRef, previewText);
 
-  const where = describeWhere(result, point, chosen ? label(chosen) : undefined);
+  const where = describeWhere(result, point, chosenSectionIndex === -1 ? undefined : optionLabels[chosenSectionIndex]);
   // The host's footer is fixed, so this holds no typed or stored text, which can be as long as the document.
   const editsInstead = focusedOn === 'this-page' ? thisPage?.line : focusedOn === 'edit-instead' ? takenBy?.line : undefined;
   const enterSays = saving
@@ -171,9 +177,15 @@ export function NameForm({ document: stored, name: startName, subject, start, on
         ? cancelSays
         : editsInstead !== undefined
           ? `Enter edits line ${editsInstead} instead`
-          : result.kind === 'applied'
-            ? `Enter saves it as line ${result.line}`
-            : `Enter does nothing · ${result.kind === 'name-taken' ? `Line ${result.line} already has this name.` : fieldProblemText(result, point.after + 1, url)}`;
+          : focusedOn === 'section'
+            ? chosenIndex === null
+              ? 'Enter chooses End of document and moves to Save'
+              : 'Enter chooses this section and moves to Save'
+            : focusedOn === 'preview' || focusedOn === null
+              ? 'Enter does nothing'
+              : result.kind === 'applied'
+                ? `Enter saves it as line ${result.line}`
+                : `Enter does nothing · ${result.kind === 'name-taken' ? `Line ${result.line} already has this name.` : fieldProblemText(result, point.after + 1, url)}`;
   // Before the browser paints, so the host's footer never shows its own default in place of the form's.
   useLayoutEffect(() => sayWhatEnterDoes(enterSays), [enterSays, sayWhatEnterDoes]);
 
@@ -184,6 +196,15 @@ export function NameForm({ document: stored, name: startName, subject, start, on
       onSubmit={(event) => {
         event.preventDefault();
         void save();
+      }}
+      onFocus={(event) => {
+        if (event.target instanceof HTMLInputElement) setFocusedOn('field');
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          setFocusedOn(null);
+          setCopyFocused(null);
+        }
       }}
     >
       {subject.kind !== 'none' && (
@@ -204,19 +225,19 @@ export function NameForm({ document: stored, name: startName, subject, start, on
       <MappingField
         field="name"
         value={name}
-        invalid={result.kind === 'name-taken' || (result.kind === 'invalid' && result.field === 'name')}
+        invalid={takenBy !== null || result.kind === 'name-taken' || (!pristineEmpty && result.kind === 'invalid' && result.field === 'name')}
         describedBy="name-form-problem"
         // Read-only, not disabled, while Save awaits its reply: the line stored is the line previewed, and the field
         // keeps its name and the focus (G9, G32).
         readOnly={saving}
         waiting={saving}
         input={start}
-        onChange={change(setName)}
+        onChange={change('name', setName)}
         onCopy={copy}
         onCopyFocus={setCopyFocused}
       />
-      <MappingField field="url" value={url} invalid={result.kind === 'invalid' && result.field === 'url'} describedBy="name-form-problem" readOnly={saving} waiting={saving} onChange={change(setUrl)} onCopy={copy} onCopyFocus={setCopyFocused} />
-      <MappingField field="note" value={note} invalid={result.kind === 'invalid' && result.field === 'note'} describedBy="name-form-problem" readOnly={saving} waiting={saving} onChange={change(setNote)} onCopy={copy} onCopyFocus={setCopyFocused} />
+      <MappingField field="url" value={url} invalid={!pristineEmpty && result.kind === 'invalid' && result.field === 'url'} describedBy="name-form-problem" readOnly={saving} waiting={saving} onChange={change('url', setUrl)} onCopy={copy} onCopyFocus={setCopyFocused} />
+      <MappingField field="note" value={note} invalid={result.kind === 'invalid' && result.field === 'note'} describedBy="name-form-problem" readOnly={saving} waiting={saving} onChange={change('note', setNote)} onCopy={copy} onCopyFocus={setCopyFocused} />
       {sections.length > 0 && (
         <SectionChoice
           options={options}
@@ -227,17 +248,30 @@ export function NameForm({ document: stored, name: startName, subject, start, on
             setSaid(null);
             setHeading(index === 0 ? null : sections[index - 1]!.identity);
           }}
+          onConfirm={() => saveButton.current?.focus()}
+          onFocusChange={focusOn('section')}
         />
       )}
       <div className="preview">
         <p className="preview-where">{where}</p>
-        {result.kind === 'applied' && <pre className="preview-line">{result.text}</pre>}
+        {previewText !== null && (
+          <pre
+            ref={previewLineRef}
+            className="preview-line"
+            role="region"
+            aria-label="Line preview"
+            onFocus={() => setFocusedOn('preview')}
+            onBlur={() => setFocusedOn((current) => (current === 'preview' ? null : current))}
+          >
+            <code className="preview-line-text">{previewText}</code>
+          </pre>
+        )}
       </div>
       <p id="name-form-problem" className="form-problem" aria-live="polite">
-        {refusal ?? problem ?? ''}
+        {refusal ?? shownProblem ?? ''}
       </p>
       {takenBy !== null && (
-        <button type="button" className="form-button edit-instead" aria-disabled={saving} onClick={() => edit(takenBy.line)} onFocus={() => setFocusedOn('edit-instead')} onBlur={() => setFocusedOn(null)}>
+        <button type="button" className="form-button edit-instead" aria-disabled={saving} onClick={() => edit(takenBy.line)} onFocus={() => setFocusedOn('edit-instead')} onBlur={() => setFocusedOn((current) => (current === 'edit-instead' ? null : current))}>
           {editInsteadText(takenBy)}
         </button>
       )}
@@ -247,10 +281,17 @@ export function NameForm({ document: stored, name: startName, subject, start, on
         </p>
       )}
       <div className="form-actions">
-        <button type="submit" className="form-button save" aria-disabled={result.kind !== 'applied' || saving}>
+        <button
+          ref={saveButton}
+          type="submit"
+          className="form-button save"
+          aria-disabled={result.kind !== 'applied' || saving}
+          onFocus={() => setFocusedOn('save')}
+          onBlur={() => setFocusedOn((current) => (current === 'save' ? null : current))}
+        >
           Save
         </button>
-        <button type="button" className="form-button" aria-disabled={saving} onClick={cancel} onFocus={() => setFocusedOn('cancel')} onBlur={() => setFocusedOn(null)}>
+        <button type="button" className="form-button" aria-disabled={saving} onClick={cancel} onFocus={() => setFocusedOn('cancel')} onBlur={() => setFocusedOn((current) => (current === 'cancel' ? null : current))}>
           Cancel
         </button>
       </div>
@@ -286,12 +327,35 @@ type Refused = Exclude<InsertResult, { kind: 'applied' }>;
 
 /**
  * Why Save is blocked (L2): a value's problem, naming the line the mapping would be, and the line that has a
- * taken name, together (G8).
+ * taken name, together (G8). A pristine empty required field omits its own prompt while still naming a taken name.
  */
-function problemText(problem: Refused, line: number, url: string, takenBy: Mapping | null): string {
-  const field = problem.kind === 'invalid' ? fieldProblemText(problem, line, url) : '';
+function problemText(problem: Refused, line: number, url: string, takenBy: Mapping | null, hideFieldProblem: boolean): string {
+  const field = !hideFieldProblem && problem.kind === 'invalid' ? fieldProblemText(problem, line, url) : '';
   const taken = takenBy !== null ? takenNameText(takenBy) : problem.kind === 'name-taken' ? `Line ${problem.line} already has this name.` : '';
   return [field, taken].filter((text) => text !== '').join(' ');
+}
+
+/** Section labels: comment text, with `(line N)` appended only when another heading shares the same text (P2). */
+function sectionOptionLabels(lines: ReturnType<typeof readDocument>['lines'], sections: readonly Section[]): string[] {
+  const names = sections.map((section) => headingName(lines, section.heading));
+  const counts = new Map<string, number>();
+  for (const text of names) counts.set(text, (counts.get(text) ?? 0) + 1);
+  return sections.map((section, index) => ((counts.get(names[index]!) ?? 0) > 1 ? `${names[index]} (line ${section.heading.first})` : names[index]!));
+}
+
+/** Keeps an overflowing one-line preview keyboard-focusable so Chrome 127+ users can scroll it by keyboard (G7, G32). */
+function useOverflowTabIndex(ref: RefObject<HTMLElement | null>, content: string | null) {
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (element === null) return;
+    const sync = () => {
+      element.tabIndex = element.scrollWidth > element.clientWidth ? 0 : -1;
+    };
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref, content]);
 }
 
 function refusalText(reply: Exclude<InsertReply, { kind: 'applied' }>, line: number, url: string): string {

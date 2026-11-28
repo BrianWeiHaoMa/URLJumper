@@ -29,6 +29,10 @@
   outline-offset: 0;
 }
 
+.field-input[aria-invalid="true"] {
+  border-color: var(--line-alert);
+}
+
 .field-url {
   font-family: var(--font-mono);
   font-size: 12px;

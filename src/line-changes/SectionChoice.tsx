@@ -16,11 +16,14 @@ interface SectionChoiceProps {
   /** The choice takes no change while Save awaits its reply, keeping its name and the focus (G9, G32). */
   waiting: boolean;
   onChoose(index: number): void;
+  /** Called when Enter confirms the chosen section and moves focus forward. */
+  onConfirm?(): void;
+  onFocusChange?(focused: boolean): void;
 }
 
 const optionId = (index: number) => `section-${index}`;
 
-export function SectionChoice({ options, chosen, waiting, onChoose }: SectionChoiceProps) {
+export function SectionChoice({ options, chosen, waiting, onChoose, onConfirm, onFocusChange }: SectionChoiceProps) {
   // The option chosen with a key is scrolled into view; nothing scrolls when the form appears.
   const moved = useRef(false);
   useLayoutEffect(() => {
@@ -30,6 +33,15 @@ export function SectionChoice({ options, chosen, waiting, onChoose }: SectionCho
   }, [chosen]);
 
   const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Enter') {
+      if (event.nativeEvent.isComposing) return;
+      event.preventDefault();
+      if (waiting) return;
+      const index = chosen !== null && chosen >= 0 && chosen < options.length ? chosen : 0;
+      onChoose(index);
+      onConfirm?.();
+      return;
+    }
     const last = options.length - 1;
     const from = chosen ?? -1;
     const to = { ArrowDown: Math.min(from + 1, last), ArrowUp: Math.max(from - 1, 0), Home: 0, End: last }[event.key];
@@ -53,6 +65,8 @@ export function SectionChoice({ options, chosen, waiting, onChoose }: SectionCho
         aria-readonly={waiting}
         aria-activedescendant={chosen === null ? undefined : optionId(chosen)}
         onKeyDown={onKeyDown}
+        onFocus={() => onFocusChange?.(true)}
+        onBlur={() => onFocusChange?.(false)}
       >
         {options.map((option, index) => (
           <li key={option.key} id={optionId(index)} className="section" role="option" aria-selected={index === chosen} onClick={() => !waiting && onChoose(index)}>

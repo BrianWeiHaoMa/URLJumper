@@ -168,6 +168,8 @@ test('the chosen heading is found again by its identity: a heading and a line ad
   await expect(where(popup)).toHaveText('Line 9, at the end of the section "Home"');
   await expect(popup.getByRole('option', { selected: true })).toHaveText('Home');
   await popup.keyboard.press('Enter');
+  await expect(popup.getByRole('button', { name: 'Save' })).toBeFocused();
+  await popup.keyboard.press('Enter');
   await expect(confirmation(popup)).toHaveText('Saved "tv" as line 9');
   expect(await storedDocument(extension)).toBe(moved.replace('h  https://h.example/\n', `h  https://h.example/\ntv ${page.url()}\n`));
 });
@@ -177,12 +179,13 @@ test('a chosen heading no longer found sends the line to the end, and the previe
   const { page, popup } = await formOnNewPage(extension, site, 'gone');
   await sectionChoice(popup).focus();
   await popup.keyboard.press('End');
-  await expect(where(popup)).toHaveText('Line 5, at the end of the section "Work"');
+  await expect(where(popup)).toHaveText('Line 5, at the end of the section "Work (line 3)"');
   const shorter = 'a  https://a.example/\n\\ Work\nb  https://b.example/\n';
   await extension.seedStorage({ mappings: shorter });
   await expect(where(popup)).toHaveText('Line 4, at the end of the document: the heading you chose is no longer there');
   await expect(popup.getByRole('option', { selected: true })).toHaveCount(0);
   await checkFitAndAccessibility(popup);
+  await nameField(popup).focus();
   await popup.keyboard.press('Enter');
   await expect(confirmation(popup)).toHaveText('Saved "gone" as line 4, at the end of the document: the heading you chose was not found');
   expect(await storedDocument(extension)).toBe(`${shorter}gone ${page.url()}\n`);
@@ -227,6 +230,8 @@ test("a save Chrome refuses to store says so with Chrome's message and keeps eve
   const { page, popup } = await formOnNewPage(extension, site, 'full');
   await sectionChoice(popup).focus();
   await popup.keyboard.press('ArrowDown');
+  await popup.keyboard.press('Enter');
+  await expect(popup.getByRole('button', { name: 'Save' })).toBeFocused();
   await popup.keyboard.press('Enter');
   await expect(problem(popup)).toHaveText('Not saved. Chrome said: Resource::kQuotaBytes quota exceeded');
   await expect(nameField(popup)).toHaveValue('full');

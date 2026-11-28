@@ -566,8 +566,9 @@ function TextEditor({ sayWhatEnterDoes, caretLine, openerTab, imported, meetImpo
         />
       )}
       <p className="settings-text" id="text-view-hint">
-        One mapping per line: a name, spaces, and a URL that starts with a scheme, as https: does. A backslash (\) starts a comment, and a line
-        of only a comment is a section heading. %s in a URL takes the text typed after the name.
+        {openerTab
+          ? 'One per line: name  https://url  \\ note · %s takes typed text.'
+          : 'One mapping per line: a name, spaces, and a URL that starts with a scheme, as https: does. A backslash (\\) starts a comment, and a line of only a comment is a section heading. %s in a URL takes the text typed after the name.'}
       </p>
       {offered !== null && (
         <DraftOffer

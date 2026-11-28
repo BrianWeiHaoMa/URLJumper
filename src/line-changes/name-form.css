@@ -1,7 +1,7 @@
 /* The Name form's layout, inside the popup's fixed header, scrolling view, and footer (G7): the page, the
    Section choice, and the preview; its fields, problems, and actions are drawn as every form that writes one
-   line draws them (src/line-changes/line-form.css). None of the form's own text is cut off: titles, hosts,
-   headings, the preview, and messages wrap. Every color is a token of src/theme.css, and every line height a
+   line draws them (src/line-changes/line-form.css). Titles, hosts, headings, and messages wrap; the preview
+   stays on one keyboard-scrollable line. Every color is a token of src/theme.css, and every line height a
    whole number of pixels. */
 .name-form {
   display: flex;
@@ -35,9 +35,12 @@
 }
 
 .sections {
+  box-sizing: border-box;
   list-style: none;
   margin: 0;
   padding: 2px;
+  max-height: 112px;
+  overflow-y: auto;
   border: 1px solid var(--line-control);
   border-radius: 6px;
 }
@@ -80,12 +83,24 @@
   overflow-wrap: anywhere;
 }
 
-/* The exact line, its spaces kept: the alignment is part of it (F12). */
+/* The exact line on one horizontally scrollable line, its spaces kept (F12, G7): keyboard-focusable when overflowing. */
 .preview-line {
   margin: 0;
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 16px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  background: var(--bg-control);
+  white-space: pre;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
+.preview-line:focus {
+  outline-offset: 0;
+}
+
+.preview-line-text {
+  font: inherit;
+  background: var(--bg-control);
 }

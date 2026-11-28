@@ -199,6 +199,8 @@ for (const activation of ['click', 'Enter'] as const) {
       if (word === 'name') await checkFitAndAccessibility(popup);
       await popup.keyboard.press('Tab');
     }
+    await expect(form.previewLine).toBeFocused();
+    await popup.keyboard.press('Tab');
     await expect(form.save).toBeFocused();
     for (const { input, copy, word, values } of fields) {
       for (const [index, value] of values.entries()) {
