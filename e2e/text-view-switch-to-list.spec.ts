@@ -239,14 +239,14 @@ for (const host of SETTINGS_HOSTS) {
     await page.keyboard.press('Enter');
     await expect(view.switchQuestion).toHaveCount(0);
     await expect(view.keptOffer).toContainText('Importing other.txt replaces it.');
-    await expect(view.area).toBeFocused();
-    await expect(view.area).not.toBeEditable();
-    await says(page, 'Enter does nothing until the unsaved text is kept or replaced');
-    await page.keyboard.press('Shift+Tab');
-    await expect(page.getByRole('button', { name: 'Replace it with the file', exact: true })).toBeFocused();
-    await page.keyboard.press('Shift+Tab');
     await expect(keepText).toBeFocused();
+    await expect(view.area).not.toBeEditable();
     await says(page, 'Enter keeps the unsaved text and imports nothing');
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: 'Replace it with the file', exact: true })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(view.area).toBeFocused();
+    await says(page, 'Enter does nothing until the unsaved text is kept or replaced');
 
     await nav(page, 'List').focus();
     await page.keyboard.press('Enter');

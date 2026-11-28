@@ -36,7 +36,7 @@ export function SectionChoice({ options, chosen, waiting, onChoose, onConfirm, o
     if (event.key === 'Enter') {
       if (event.nativeEvent.isComposing) return;
       event.preventDefault();
-      if (waiting) return;
+      if (event.repeat || waiting) return;
       const index = chosen !== null && chosen >= 0 && chosen < options.length ? chosen : 0;
       onChoose(index);
       onConfirm?.();

@@ -38,11 +38,28 @@ export function PopupRowEditor({ document, anchor, argument, tabUrl, notice, onS
   const nameField = useRef<HTMLInputElement>(null);
   const [enterSays, setEnterSays] = useState('Enter does nothing');
   const [copyFocused, setCopyFocused] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [backFocused, setBackFocused] = useState(false);
   const row = listedRow(anchor, argument);
 
   return (
     <main className="popup" ref={layout.root}>
-      <header className="editor-header">{row !== undefined && <MappingRowText row={row} />}</header>
+      <header className="editor-header">
+        <div className="editor-header-top">
+          <button
+            type="button"
+            className="header-back"
+            aria-disabled={busy}
+            onClick={() => !busy && onBack()}
+            onFocus={() => setBackFocused(true)}
+            onBlur={() => setBackFocused(false)}
+          >
+            Back
+          </button>
+          <h1 className="form-title">Edit mapping</h1>
+        </div>
+        <div className="editor-header-row">{row !== undefined && <MappingRowText row={row} />}</div>
+      </header>
       <UpgradeNotice notice={notice} start={nameField} />
       <div className="view" ref={layout.view} role="region" aria-label="Row editor">
         <div className="view-content" ref={layout.content}>
@@ -59,11 +76,12 @@ export function PopupRowEditor({ document, anchor, argument, tabUrl, notice, onS
             onStored={onStored}
             onEditInstead={onEditInstead}
             onBack={onBack}
+            onBusy={setBusy}
             sayWhatEnterDoes={setEnterSays}
           />
         </div>
       </div>
-      <footer className="footer">{footerWithNotice(copyFocused ? COPY_TAB_URL_SAYS : enterSays, notice)}</footer>
+      <footer className="footer">{footerWithNotice(backFocused && !busy ? 'Enter closes the editor, storing nothing' : copyFocused ? COPY_TAB_URL_SAYS : enterSays, notice)}</footer>
     </main>
   );
 }

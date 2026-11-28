@@ -150,6 +150,8 @@ type Stale = { kind: 'stale'; document: string };
 export type RewriteReply =
   /** Stored: the number the line had where it was found, and the exact text written. */
   | { kind: 'applied'; line: number; text: string }
+  /** The anchored line still stands and the validated fields match its existing values; nothing was stored. */
+  | { kind: 'unchanged'; line: number; text: string }
   | Stale
   /** Another mapping line has the name: `line` is its number. Nothing was stored. */
   | { kind: 'name-taken'; line: number }
@@ -329,7 +331,7 @@ function isReplyTo(request: Request, value: unknown): boolean {
       if (value.kind === 'applied') return isChangedLine(value) && typeof value.headingMissing === 'boolean' && hasEndingGiven(value);
       return isValuesRefusal(value);
     case 'rewrite':
-      if (value.kind === 'applied') return isChangedLine(value);
+      if (value.kind === 'applied' || value.kind === 'unchanged') return isChangedLine(value);
       return isValuesRefusal(value) || isStale(value);
     case 'remove':
       return value.kind === 'applied' ? isChangedLine(value) : isStale(value);

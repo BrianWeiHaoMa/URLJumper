@@ -16,6 +16,10 @@ interface PopupNameFormProps {
   /** The name to start with: empty, the Name row's typed text, or what was typed before a form a command or menu item asked for showed. */
   name: string;
   subject: NameSubject;
+  /** Whether a command or context menu opened this form (untouched Escape closes the popup; In use, "Jump"). */
+  fromCommandOrMenu: boolean;
+  /** Whether the user typed before the form opened (counts as touched). */
+  preTyped: boolean;
   /** The notice of what is new, while it shows. */
   notice: Notice;
   onSaved(outcome: Outcome): void;
@@ -23,10 +27,12 @@ interface PopupNameFormProps {
   onCancel(): void;
 }
 
-export function PopupNameForm({ document, name, subject, notice, onSaved, onEdit, onCancel }: PopupNameFormProps) {
+export function PopupNameForm({ document, name, subject, fromCommandOrMenu, preTyped, notice, onSaved, onEdit, onCancel }: PopupNameFormProps) {
   const layout = useFitToViewport();
   const nameField = useRef<HTMLInputElement>(null);
   const [enterSays, setEnterSays] = useState('Enter does nothing');
+  const [busy, setBusy] = useState(false);
+  const [backFocused, setBackFocused] = useState(false);
   // The form focuses its name field in its own layout effect, which runs before this frame's first fit, so
   // Chrome scrolled to that focus in a popup not yet fitted and a long title above could leave the field out
   // of the fitted view. Once fitted, the view goes back to its top and scrolls as that focus scrolls a fitted
@@ -46,6 +52,16 @@ export function PopupNameForm({ document, name, subject, notice, onSaved, onEdit
   return (
     <main className="popup" ref={layout.root}>
       <header className="form-header">
+        <button
+          type="button"
+          className="header-back"
+          aria-disabled={busy}
+          onClick={() => !busy && onCancel()}
+          onFocus={() => setBackFocused(true)}
+          onBlur={() => setBackFocused(false)}
+        >
+          Back
+        </button>
         <h1 className="form-title">{subject.kind === 'link' ? 'Name this link' : 'Name this page'}</h1>
       </header>
       <UpgradeNotice notice={notice} start={nameField} />
@@ -59,12 +75,15 @@ export function PopupNameForm({ document, name, subject, notice, onSaved, onEdit
             onSaved={onSaved}
             onEdit={onEdit}
             onCancel={onCancel}
+            onBusy={setBusy}
+            closesOnUntouchedEscape={fromCommandOrMenu}
+            initiallyTouched={preTyped}
             cancelSays="Enter returns to search"
             sayWhatEnterDoes={setEnterSays}
           />
         </div>
       </div>
-      <footer className="footer">{footerWithNotice(enterSays, notice)}</footer>
+      <footer className="footer">{footerWithNotice(backFocused && !busy ? 'Enter returns to search' : enterSays, notice)}</footer>
     </main>
   );
 }

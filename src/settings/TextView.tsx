@@ -23,6 +23,7 @@ import { documentErrors, type DocumentError } from '../document/grammar';
 import { textAreaLineStart } from '../document/lines';
 import { mergeTexts, type MergePart } from '../document/merge';
 import { documentHolds, isDraft, isNamed, nameOf, type Draft } from '../draft';
+import { useEscape } from '../escape';
 import { chromeMessage, send } from '../requests';
 import { readMappings } from '../stored-document';
 import { COPY_TAB_URL_SAYS } from './copy-tab-url';
@@ -381,11 +382,14 @@ function TextEditor({ sayWhatEnterDoes, caretLine, openerTab, imported, meetImpo
     withdraw();
   };
 
+  const discardInFlight = useRef(false);
   const discardKept = async () => {
     const draft = keptNow.current;
-    if (draft === null) return;
+    if (draft === null || discardInFlight.current) return;
+    discardInFlight.current = true;
     setDiscardFailure(null);
     const reply = await discardDraft(nameOf(draft));
+    discardInFlight.current = false;
     // An offer that has since followed a newer draft stays: the user discarded the one shown before.
     if (!isNamed(keptNow.current ?? undefined, draft)) return;
     if (reply.kind === 'storage-failed') setDiscardFailure(reply.message);
@@ -509,7 +513,10 @@ function TextEditor({ sayWhatEnterDoes, caretLine, openerTab, imported, meetImpo
   const stay = () => {
     switching.current = null;
     setAsking(false);
-    textArea.current?.focus();
+    // When an Import or draft/merge question remains open beneath SwitchQuestion, return focus to it rather than the read-only textarea.
+    const remaining = root.current?.querySelector<HTMLElement>('.draft-offer button, .merge-offer button');
+    if (remaining !== null && remaining !== undefined) remaining.focus();
+    else textArea.current?.focus();
   };
   // A question whose text the stored document comes to hold, as a Save in flight as it was asked stores it, has
   // nothing left to ask: it goes, and the switch goes ahead, as one with nothing unsaved does (G19).
@@ -551,6 +558,18 @@ function TextEditor({ sayWhatEnterDoes, caretLine, openerTab, imported, meetImpo
         ? { key: importingName === null ? 'offer' : 'import', draft: kept, importing: importingName, onReplace: replaceWithImport, onKeep: keepInsteadOfImport }
         : null;
   const saveWaits = !loaded || saving || offer !== null || waiting !== null;
+  useEscape(() => {
+    if (inFlight.current || keepingToSwitch.current || discardInFlight.current) return true;
+    if (asking) {
+      stay();
+      return true;
+    }
+    if (offered !== null && offered.importing !== null) {
+      offered.onKeep();
+      return true;
+    }
+    return false;
+  });
   const enter = questionSays ?? offerSays ?? whatEnterDoes(focused, { loaded, saving, offered: offer !== null, waiting, asking });
   useEffect(() => sayWhatEnterDoes?.(enter), [enter, sayWhatEnterDoes]);
 

@@ -17,6 +17,7 @@ import { insertionPoint, insertMapping, type InsertResult } from '../document/in
 import { mappingOfPage } from '../document/page-mapping';
 import { findSection, headingName, namedSections, type HeadingIdentity, type Section } from '../document/sections';
 import { checkMapping, fieldProblems, type FieldProblem } from '../document/validation';
+import { useEscape } from '../escape';
 import { send, type InsertReply } from '../requests';
 import { useTextLine } from './field-line';
 import { editInsteadText, fieldProblemText, refusedValuesText, takenNameText } from './field-problems';
@@ -56,6 +57,10 @@ export interface NameFormProps {
   cancelSays: string;
   /** Called with true as Save is sent and with false as its reply lands, whatever it is, before `onSaved`. */
   onBusy?(busy: boolean): void;
+  /** Whether an untouched form lets Escape pass through to close the popup (command/menu opens; In use, "Jump"). */
+  closesOnUntouchedEscape?: boolean;
+  /** Whether the user already typed before the form mounted (marks a command/menu form as touched). */
+  initiallyTouched?: boolean;
   /** Called with what Enter does where the focus is in the form, as it appears and whenever that changes (L2). */
   sayWhatEnterDoes(text: string): void;
 }
@@ -63,11 +68,25 @@ export interface NameFormProps {
 /** The controls whose focus changes what Enter does. */
 type FormControl = 'field' | 'save' | 'section' | 'preview' | 'cancel' | 'this-page' | 'edit-instead';
 
-export function NameForm({ document: stored, name: startName, subject, start, onSaved, onEdit, onCancel, cancelSays, onBusy, sayWhatEnterDoes }: NameFormProps) {
+export function NameForm({
+  document: stored,
+  name: startName,
+  subject,
+  start,
+  onSaved,
+  onEdit,
+  onCancel,
+  cancelSays,
+  onBusy,
+  closesOnUntouchedEscape = false,
+  initiallyTouched = false,
+  sayWhatEnterDoes,
+}: NameFormProps) {
   const [name, setName] = useState(startName);
   const [url, setUrl] = useState(subject.kind === 'none' ? '' : (subject.url ?? ''));
   const [note, setNote] = useState('');
   const [touched, setTouched] = useState({ name: false, url: false });
+  const dirtyRef = useRef(initiallyTouched);
   const [attempted, setAttempted] = useState(false);
   // The heading as named when chosen, found again by that identity at every read, never by its position (G9).
   const [heading, setHeading] = useState<HeadingIdentity | null>(null);
@@ -137,12 +156,19 @@ export function NameForm({ document: stored, name: startName, subject, start, on
   const cancel = () => {
     if (!inFlight.current) onCancel();
   };
+  useEscape(() => {
+    if (inFlight.current) return true;
+    if (closesOnUntouchedEscape && !dirtyRef.current) return false;
+    cancel();
+    return true;
+  });
   // Inside the click or key handler, which the clipboard needs (S14); it waits for Save's reply, as the form's
   // other actions do.
   const copy = (field: FieldName) => {
     if (!inFlight.current) copyField(field, { name, url, note }[field], setSaid);
   };
   const change = (field: FieldName, set: (value: string) => void) => (value: string) => {
+    dirtyRef.current = true;
     if (field === 'name' || field === 'url') setTouched((current) => (current[field] ? current : { ...current, [field]: true }));
     setRefusal(null);
     setSaid(null);
@@ -197,6 +223,9 @@ export function NameForm({ document: stored, name: startName, subject, start, on
     <form
       className="name-form"
       noValidate
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' && event.repeat) event.preventDefault();
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         void save();
@@ -249,6 +278,7 @@ export function NameForm({ document: stored, name: startName, subject, start, on
           chosen={chosenIndex}
           waiting={saving}
           onChoose={(index) => {
+            if (index !== chosenIndex) dirtyRef.current = true;
             setRefusal(null);
             setSaid(null);
             setHeading(index === 0 ? null : sections[index - 1]!.identity);

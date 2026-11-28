@@ -4,6 +4,7 @@
 // way to Chrome's page for changing them (E6). Its header has the gear to settings, never focused first. Below
 // the header, after an update from 1.x, the notice of what is new (G25). A footer says what Enter does.
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEscape } from '../escape';
 import { send, type LoadExampleReply } from '../requests';
 import { Shortcuts } from '../settings/Shortcuts';
 import { useFitToViewport } from './fit-to-viewport';
@@ -35,6 +36,7 @@ export function FirstRun({ ready, confirmation, undoFooter, message, notice, nam
   const [loading, setLoading] = useState(false);
   const inFlight = useRef(false);
   const [focused, setFocused] = useState<'settings' | 'load' | 'shortcuts' | null>(null);
+  useEscape(() => inFlight.current);
 
   const loadExample = async () => {
     if (inFlight.current) return;
@@ -71,7 +73,6 @@ export function FirstRun({ ready, confirmation, undoFooter, message, notice, nam
       <UpgradeNotice notice={notice} start={namePage} />
       <div className="view" ref={layout.view} role="region" aria-label="Getting started">
         <div className="view-content" ref={layout.content}>
-          {confirmation}
           {message !== null && (
             <p className="message" role="alert">
               {message}
@@ -79,7 +80,15 @@ export function FirstRun({ ready, confirmation, undoFooter, message, notice, nam
           )}
           <p className="first-run-intro">Give the page you are on a name to open it by, or load example mappings to see how they are written.</p>
           <div className="first-run-actions">
-            <button ref={namePage} type="button" className="first-run-action name-first" onClick={onNamePage}>
+            <button
+              ref={namePage}
+              type="button"
+              className="first-run-action name-first"
+              onClick={onNamePage}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && event.repeat) event.preventDefault();
+              }}
+            >
               Name this page
             </button>
             <button
@@ -87,6 +96,9 @@ export function FirstRun({ ready, confirmation, undoFooter, message, notice, nam
               className="first-run-action"
               aria-disabled={loading}
               onClick={() => void loadExample()}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && event.repeat) event.preventDefault();
+              }}
               onFocus={() => setFocused('load')}
               onBlur={() => setFocused(null)}
             >
@@ -99,6 +111,7 @@ export function FirstRun({ ready, confirmation, undoFooter, message, notice, nam
           </div>
         </div>
       </div>
+      {confirmation && <div className="popup-confirmation">{confirmation}</div>}
       <footer className="footer">{footerWithNotice(footer, notice)}</footer>
     </main>
   );

@@ -328,12 +328,15 @@ test("Cancel returns to search as it was left: the typed text, the window, the s
   expect(await extension.readStorage()).toEqual(before);
 });
 
-test('Escape closes the popup from the editor, storing nothing', async ({ extension, site }) => {
+test('Escape cancels the editor back to search, storing nothing, and a second Escape closes the popup', async ({ extension, site }) => {
   await extension.seedStorage({ mappings: DOC });
   const { popup } = await popupOnNewPage(extension, site);
   await popup.keyboard.type('mail');
   const editor = await editSelectedRow(popup);
   await editor.name.fill('not saved');
+  await popup.keyboard.press('Escape');
+  await expect(searchBox(popup)).toBeFocused();
+  await expect(searchBox(popup)).toHaveValue('mail');
   await closingPopup(popup, () => popup.keyboard.press('Escape'));
   expect(await storedDocument(extension)).toBe(DOC);
 });
@@ -398,8 +401,10 @@ test('Delete of the one mapping under a heading leaves search with no rows, and 
   await editor.delete.click();
   await expect(lineConfirmation(popup).text).toHaveText('Removed "only" from line 2');
   expect(await storedDocument(extension)).toBe('\\ Work\n');
-  await expect(searchBox(popup)).toBeFocused();
+  await expect(lineConfirmation(popup).undo).toBeFocused();
   await expect(popup.getByRole('option')).toHaveCount(0);
+  await expect(footer(popup)).toHaveText('Enter undoes the removal, putting the line back');
+  await searchBox(popup).focus();
   await expect(footer(popup)).toHaveText('No mappings to list · Enter does nothing');
   await checkFitAndAccessibility(popup);
 });

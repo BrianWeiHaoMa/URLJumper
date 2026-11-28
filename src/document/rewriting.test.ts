@@ -37,6 +37,20 @@ describe('a rewrite writes its one line anew and leaves every other byte (G12, F
   test('the values are written as validation gives them: the name and note trimmed, a lone surrogate as U+FFFD', () => {
     expect(rewriteMapping('a  u:1\n', { line: 1, text: 'a  u:1' }, fields('  b \n', 'u:\uD800', '  see  '))).toEqual({ kind: 'applied', document: 'b  u:\uFFFD \\ see\n', line: 1, text: 'b  u:\uFFFD \\ see' });
   });
+
+  test('identical trimmed fields return unchanged without rewriting, preserving tabs and spacing, while stale still wins', () => {
+    expect(rewriteMapping('mail\thttps://mail.example/\n', { line: 1, text: 'mail\thttps://mail.example/' }, fields('  mail ', '  https://mail.example/  ', '  '))).toEqual({
+      kind: 'unchanged',
+      line: 1,
+      text: 'mail\thttps://mail.example/',
+    });
+    expect(rewriteMapping('mail  https://mail.example/  \\ inbox\n', { line: 1, text: 'mail  https://mail.example/  \\ inbox' }, fields('mail', 'https://mail.example/', ' inbox '))).toEqual({
+      kind: 'unchanged',
+      line: 1,
+      text: 'mail  https://mail.example/  \\ inbox',
+    });
+    expect(rewriteMapping('mail  https://other.example/\n', { line: 1, text: 'mail  https://mail.example/' }, fields('mail', 'https://mail.example/'))).toEqual({ kind: 'stale' });
+  });
 });
 
 describe('a rewrite finds its line again by the anchor, and only a mapping line (G13, R3, G16)', () => {

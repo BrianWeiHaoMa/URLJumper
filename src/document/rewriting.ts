@@ -12,6 +12,8 @@ import { checkMapping, mappingsBesides, validateMapping, type MappingCheck, type
 export type RewriteResult =
   /** `line` is where the line was found, and `text` the exact text written. */
   | { kind: 'applied'; document: string; line: number; text: string }
+  /** The anchored line still stands and the validated fields match its existing values; nothing to write. */
+  | { kind: 'unchanged'; line: number; text: string }
   /** No mapping line, or several, stands as `anchor` names it: the line changed or went since it was loaded. */
   | { kind: 'stale' }
   | Exclude<Validation, { kind: 'valid' }>;
@@ -23,6 +25,10 @@ export function rewriteMapping(document: string, anchor: Anchor, fields: Mapping
   if (line === undefined) return { kind: 'stale' };
   const validation = validateMapping(fields, mappingsBesides(mappings, line.number));
   if (validation.kind !== 'valid') return validation;
+  const { name, url, note } = validation.fields;
+  if (name === line.mapping.name && url === line.mapping.url && note === (line.mapping.note ?? '')) {
+    return { kind: 'unchanged', line: line.number, text: line.text };
+  }
   const text = formatRewrittenLine(line, validation.fields);
   return { kind: 'applied', document: replaceLine(lines, line.number, text), line: line.number, text };
 }

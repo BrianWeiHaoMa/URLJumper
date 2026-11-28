@@ -29,6 +29,9 @@ export function Pencil({ name, waiting = false, shortcut, onEdit, onFocusChange,
       onClick={() => {
         if (!waiting) onEdit();
       }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' && event.repeat) event.preventDefault();
+      }}
       onFocus={() => onFocusChange(true)}
       onBlur={() => onFocusChange(false)}
       onMouseEnter={onHoverChange ? () => onHoverChange(true) : undefined}

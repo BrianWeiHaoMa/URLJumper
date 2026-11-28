@@ -130,14 +130,16 @@ export function Popup() {
   // or nothing), so the footer is true for all of them; on a button, Enter and Space activate it instead, but
   // Up and Down move the selection and Ctrl+E edits the selected row from there too (G3, P1). In the first
   // run, Enter starts *Name this page* (G30).
-  // The Name form and the editor have their own Enter, and settings have their controls'; Escape closes the
-  // popup from every view.
+  // The Name form and the editor have their own Enter, and settings have their controls'; open forms and
+  // cancellable questions consume Escape via `useEscape`, while Search, FirstRun, question-free settings,
+  // and an untouched command/menu Name form let Escape close the popup.
   const onKey = useRef<(event: KeyboardEvent) => void>(() => {});
   onKey.current = (event: KeyboardEvent) => {
     // A key that ends an input method's composition belongs to the composition.
     if (event.isComposing) return;
-    if (event.key === 'Escape') window.close();
-    else if (state.view.kind !== 'search') return;
+    if (event.key === 'Escape') {
+      if (!event.defaultPrevented) window.close();
+    } else if (state.view.kind !== 'search') return;
     else if (isEditKey(event)) {
       const acted = firstRun ? null : selection.actedOn();
       const selected = acted === null ? undefined : state.list.rows[acted];
@@ -153,9 +155,10 @@ export function Popup() {
     else if (firstRun) {
       if (event.key !== 'Enter') return;
       event.preventDefault();
-      openForm('');
+      if (!event.repeat) openForm('');
     } else if (event.key === 'Enter') {
       event.preventDefault();
+      if (event.repeat) return;
       const acted = selection.actedOn();
       const selected = acted === null ? undefined : state.list.rows[acted];
       if (selected) act(selected, event.shiftKey ? other : state.mode);
@@ -213,6 +216,8 @@ export function Popup() {
         document={state.stored.document}
         name={state.view.name}
         subject={state.view.subject}
+        fromCommandOrMenu={state.view.fromCommandOrMenu}
+        preTyped={state.view.preTyped}
         notice={notice}
         onSaved={(outcome) => dispatch({ kind: 'changed', outcome, now: Date.now() })}
         onEdit={(line) => openEditor(line, null)}
@@ -331,7 +336,6 @@ export function Popup() {
       <UpgradeNotice notice={notice} start={searchBox} />
       <div className="view" ref={layout.view} role="region" aria-label="Search results">
         <div className="view-content" ref={layout.content}>
-          {shownConfirmation}
           {state.message !== null && (
             <p className="message" role="alert">
               {state.message}
@@ -361,6 +365,7 @@ export function Popup() {
           {thisPage && <ThisPage key={thisPage.key} mapping={thisPage} onEdit={(line) => openEditor(line, null)} onFocusChange={(focused) => onEditFocus(focused ? thisPage.key : null)} />}
         </div>
       </div>
+      {shownConfirmation && <div className="popup-confirmation">{shownConfirmation}</div>}
       <footer className="footer">{footerWithNotice(footer(state, selection.shown, ready, undoing, editLine), notice)}</footer>
     </main>
   );

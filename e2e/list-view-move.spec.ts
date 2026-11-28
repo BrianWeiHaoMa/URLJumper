@@ -294,7 +294,7 @@ test('in the popup, a move Chrome refuses to store says so and keeps the editor 
   await check();
 });
 
-test('in the popup, Escape in the editor after a move closes the popup, opening nothing', async ({ extension, site }) => {
+test('in the popup, Escape in the editor after a move closes the editor, and a second Escape closes the popup, opening nothing', async ({ extension, site }) => {
   const jumps = await watchRequests(extension.worker, 'jump');
   const { page, view } = await listViewIn('popup', extension, site, { mappings: DOC });
   const tabs = await extension.tabUrls();
@@ -302,6 +302,10 @@ test('in the popup, Escape in the editor after a move closes the popup, opening 
   const editor = rowEditor(page);
   await editor.moveUp.click();
   await expect(lineConfirmation(page).text).toHaveText('Moved "cal" to line 2');
+  await expect(editor.moveUp).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.row-editor')).toHaveCount(0);
+  await expect(view.pencil('cal')).toBeFocused();
   await closingPopup(page, () => page.keyboard.press('Escape'));
   expect(await jumps()).toEqual([]);
   expect((await extension.tabUrls()).filter((url) => !tabs.includes(url))).toEqual([]);

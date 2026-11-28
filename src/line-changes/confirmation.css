@@ -23,6 +23,10 @@
   overflow-wrap: anywhere;
 }
 
+.confirmation-text:focus {
+  outline-offset: -2px;
+}
+
 .undo {
   flex: none;
   font: inherit;

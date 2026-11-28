@@ -19,6 +19,7 @@ import { anchorAt, type Anchor } from '../document/anchor';
 import { mappingOfLine } from '../document/grammar';
 import { movesAdmitted, type MoveDirection, type MoveOffer } from '../document/moving';
 import type { MappingFields } from '../document/validation';
+import { useEscape } from '../escape';
 import { chromeMessage, send, type InsertReply } from '../requests';
 import { editInsteadText, fieldProblemText, refusedValuesText, takenNameText } from './field-problems';
 import { copyField, copySays, copyText, MappingFieldsGroup, type FieldName, type Said } from './MappingField';
@@ -73,7 +74,7 @@ export function RowEditor({ document: stored, anchor: loaded, copyLink, start, o
   const textLine = useMemo(() => (anchor === null ? undefined : textViewLine(stored, anchor)), [stored, anchor]);
   // Once per read of the document, which can be ten thousand lines.
   const moves = useMemo(() => (offersMoves && anchor !== null ? movesAdmitted(stored, anchor) : null), [offersMoves, stored, anchor]);
-  const writes = useWrites(onStored, onBusy);
+  const writes = useWrites(onStored, onBack, onBusy);
   const { busy, stale, said, setSaid } = writes;
 
   const actions: EditorActions = {
@@ -119,6 +120,12 @@ export function RowEditor({ document: stored, anchor: loaded, copyLink, start, o
     setFields((was) => ({ ...was, [field]: value }));
   };
 
+  useEscape(() => {
+    if (writes.inFlight()) return true;
+    actions.cancel();
+    return true;
+  });
+
   useStartFocus(start, check.takenBy?.line, stale);
   const enterSays = whatEnterDoes(focused, { busy, stale, anchor, check, textLine, fields, moves });
   useEffect(() => sayWhatEnterDoes(enterSays), [enterSays, sayWhatEnterDoes]);
@@ -127,6 +134,9 @@ export function RowEditor({ document: stored, anchor: loaded, copyLink, start, o
     <form
       className="row-editor"
       noValidate
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' && event.repeat) event.preventDefault();
+      }}
       onSubmit={(event) => {
         // Enter in a field saves, as *Save* does; nothing in the editor opens a URL (R4).
         event.preventDefault();
@@ -194,7 +204,7 @@ function useAnchor(loaded: Anchor) {
  * The editor's writes (G13, G21): one change at a time, its outcome handed to the host; a stale reply kept as
  * what became of the line until *Edit again*; and what the last action came to when it stored nothing.
  */
-function useWrites(onStored: (outcome: Outcome) => void, onBusy: ((busy: boolean) => void) | undefined) {
+function useWrites(onStored: (outcome: Outcome) => void, onBack: () => void, onBusy: ((busy: boolean) => void) | undefined) {
   const [busy, setBusy] = useState<Change | null>(null);
   const inFlight = useRef(false);
   const [stale, setStale] = useState<Stale | null>(null);
@@ -207,6 +217,10 @@ function useWrites(onStored: (outcome: Outcome) => void, onBusy: ((busy: boolean
     onBusy?.(true);
     const written = await request();
     onBusy?.(false);
+    if ('unchanged' in written) {
+      onBack();
+      return;
+    }
     if ('outcome' in written) onStored(written.outcome);
     // Every stored change but a move closes the editor; after a move the host keeps it open, and it is ready again.
     if ('outcome' in written && written.outcome.kind !== 'moved') return;
@@ -222,8 +236,8 @@ function useWrites(onStored: (outcome: Outcome) => void, onBusy: ((busy: boolean
   return { busy, stale, said, setSaid, write, clearStale, inFlight: () => inFlight.current };
 }
 
-/** What a write came to: stored, with its outcome; refused as stale, with what became of the line; or refused for this reason. */
-type Written = { outcome: Outcome } | { became: Became } | { refusal: string };
+/** What a write came to: stored, with its outcome; unchanged (nothing written); refused as stale, with what became of the line; or refused for this reason. */
+type Written = { outcome: Outcome } | { unchanged: true } | { became: Became } | { refusal: string };
 
 /** Save of `fields` over the line `anchor` names, or, with none, as a new line at the end of the document, `line` the line it would be. */
 async function saveFields(anchor: Anchor | null, fields: MappingFields, line: number): Promise<Written> {
@@ -234,6 +248,7 @@ async function saveFields(anchor: Anchor | null, fields: MappingFields, line: nu
   }
   const reply = await send({ kind: 'rewrite', line: anchor.line, text: anchor.text, name, url, note });
   if (reply.kind === 'applied') return { outcome: rewrittenOutcome(reply, anchor.text) };
+  if (reply.kind === 'unchanged') return { unchanged: true };
   return reply.kind === 'stale' ? { became: whatBecameOf(reply.document, anchor) } : { refusal: notSaved(reply, line, url) };
 }
 

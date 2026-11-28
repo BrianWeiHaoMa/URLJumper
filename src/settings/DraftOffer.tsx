@@ -67,6 +67,9 @@ export function DraftOffer({ draft, importing, changedSince, failure, onResume, 
             type="button"
             className={destructive ? 'settings-button settings-button-destructive' : 'settings-button'}
             onClick={onAnswer}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && event.repeat) event.preventDefault();
+            }}
             onFocus={() => setFocused(at as 0 | 1)}
             onBlur={() => setFocused(null)}
           >

@@ -92,7 +92,7 @@ describe('a Name form the opening asked for (F5, G29, G11)', () => {
     const waiting = run(initialState(), { kind: 'opener', opener: opener({ asks, mode: 'this-tab' }), now: NOW }, typed('sto'));
     expect([waiting.view, waiting.opener?.asks, waiting.mode, waiting.list.rows]).toEqual([{ kind: 'search' }, asks, 'this-tab', []]);
     const opened = run(waiting, { kind: 'stored', stored: stored(DOCUMENT), now: NOW });
-    expect(opened.view).toEqual({ kind: 'name', name: 'sto', subject: asks, opened: 1 });
+    expect(opened.view).toEqual({ kind: 'name', name: 'sto', subject: asks, opened: 1, fromCommandOrMenu: true, preTyped: true });
     expect([opened.typed, names(opened), opened.list.selected, opened.opener?.asks, opened.count]).toEqual(['', ['st', 'stocks', 'start', 'yt'], null, undefined, 1]);
     // Asked once: a later read leaves the form as it is.
     expect(run(opened, { kind: 'stored', stored: stored(DOCUMENT), now: NOW }).view).toEqual(opened.view);
@@ -101,7 +101,7 @@ describe('a Name form the opening asked for (F5, G29, G11)', () => {
   test('asked after the first read: the form at once, for a link as for a page', () => {
     const asks = { kind: 'link', url: 'https://link.example/', pageUrl: 'https://page.example/', pageTitle: 'A page', tabUrl: 'https://page.example/' } as const;
     const opened = run(initialState(), { kind: 'stored', stored: stored(DOCUMENT), now: NOW }, { kind: 'opener', opener: opener({ asks }), now: NOW });
-    expect(opened.view).toEqual({ kind: 'name', name: '', subject: asks, opened: 1 });
+    expect(opened.view).toEqual({ kind: 'name', name: '', subject: asks, opened: 1, fromCommandOrMenu: true, preTyped: false });
     expect(opened.opener?.asks).toBeUndefined();
   });
 
@@ -155,7 +155,7 @@ describe('the chip and the views (G5, G15)', () => {
     const before = run(ready(), { kind: 'changed', outcome: saved, now: NOW }, { kind: 'focused', focused: 'undo' });
     expect([before.count, before.focused]).toEqual([1, 'undo']);
     const named = run(before, { kind: 'name', name: 'st' });
-    expect(named.view).toEqual({ kind: 'name', name: 'st', subject: { kind: 'page', url: 'https://page.example/', title: 'A page' }, opened: 2 });
+    expect(named.view).toEqual({ kind: 'name', name: 'st', subject: { kind: 'page', url: 'https://page.example/', title: 'A page' }, opened: 2, fromCommandOrMenu: false, preTyped: false });
     expect([named.confirmed, named.focused, named.count]).toEqual([null, null, 2]);
     const anchor = { line: 2, text: 'stocks  https://stocks.example/' };
     const edited = run(before, { kind: 'message', message: 'Not opened.' }, { kind: 'edit', anchor, argument: 'x' });
@@ -171,11 +171,13 @@ describe('the chip and the views (G5, G15)', () => {
 });
 
 describe('a stored change and its confirmation (G3, G4, G15)', () => {
-  test('a change returns to a blank search box with nothing selected, so an Enter left over opens nothing, and confirms it', () => {
+  test('a change returns to a blank search box with nothing selected, so an Enter left over opens nothing, and confirms it; Delete focuses Undo directly', () => {
     const form = run(ready(), typed('st'), { kind: 'message', message: 'Not opened.' }, { kind: 'name', name: 'st' });
     const changed = run(form, { kind: 'changed', outcome: saved, now: NOW });
-    expect([changed.view, changed.typed, names(changed), changed.list.selected, changed.message]).toEqual([{ kind: 'search' }, '', ['st', 'stocks', 'start', 'yt'], null, null]);
+    expect([changed.view, changed.typed, names(changed), changed.list.selected, changed.message, changed.focused]).toEqual([{ kind: 'search' }, '', ['st', 'stocks', 'start', 'yt'], null, null, null]);
     expect([changed.confirmed, changed.count]).toEqual([{ id: 2, outcome: saved }, 2]);
+    const deleted = run(ready(), { kind: 'changed', outcome: removed, now: NOW });
+    expect([deleted.view, deleted.focused, deleted.confirmed?.outcome]).toEqual([{ kind: 'search' }, 'undo', removed]);
   });
 
   test('an Undo is a change of its own: a new confirmation with its own id', () => {

@@ -39,7 +39,7 @@ export function rowEditor(page: Page) {
     /** What the last action came to when it stored nothing, or what *Copy link* did. */
     said: page.locator('.row-editor-said'),
     /** In the popup, the row's name and URL as the list showed them, above the editor. */
-    header: page.locator('.editor-header'),
+    header: page.locator('.editor-header-row'),
   };
 }
 

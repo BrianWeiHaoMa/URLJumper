@@ -130,6 +130,7 @@ test('the requests that write the document, each with the replies declared for i
     ]],
     [REWRITE, [
       { kind: 'applied', line: 4, text: 'shares  https://s.example/' },
+      { kind: 'unchanged', line: 3, text: 'stocks  https://s.example/' },
       { kind: 'stale', document: 'a  x:1\n' },
       { kind: 'name-taken', line: 2 },
       { kind: 'invalid', field: 'note', rule: 'line-break' },
@@ -176,7 +177,7 @@ test('a reply declared for another request, or missing a field, is no reply', as
       { kind: 'opened' },
       ...malformedEndings.map((endingGiven) => ({ kind: 'applied', line: 3, text: 'x', headingMissing: false, endingGiven })),
     ]],
-    [REWRITE, [{ kind: 'applied', line: 3 }, { kind: 'applied', text: 'x' }, { kind: 'stale' }, { kind: 'name-taken', line: 0 }, { kind: 'invalid', rule: 'empty' }, { kind: 'changed', document: '' }, { kind: 'done' }]],
+    [REWRITE, [{ kind: 'applied', line: 3 }, { kind: 'applied', text: 'x' }, { kind: 'unchanged', line: 3 }, { kind: 'unchanged', text: 'x' }, { kind: 'stale' }, { kind: 'name-taken', line: 0 }, { kind: 'invalid', rule: 'empty' }, { kind: 'changed', document: '' }, { kind: 'done' }]],
     [REMOVE, [{ kind: 'applied', line: 0, text: 'x' }, { kind: 'applied', line: 3 }, { kind: 'stale' }, { kind: 'name-taken', line: 2 }, { kind: 'invalid', field: 'name', rule: 'empty' }]],
     [RESTORE, [{ kind: 'applied', line: 3 }, { kind: 'stale' }, { kind: 'name-taken' }, ...malformedEndings.map((endingGiven) => ({ kind: 'applied', line: 3, text: 'x', endingGiven }))]],
     [UNDO, [{ kind: 'applied', line: 3 }, { kind: 'stale' }, { kind: 'not-empty' }, { kind: 'name-taken' }, { kind: 'name-taken', line: 0 }, { kind: 'applied', line: 3, text: 'x', from: 2 }]],

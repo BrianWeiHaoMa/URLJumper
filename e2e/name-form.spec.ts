@@ -150,7 +150,9 @@ test('a name another line holds, in any case, is refused with that line, and Sav
     await expect(nameField(popup)).toHaveValue(typed);
   }
   await checkFitAndAccessibility(popup);
-  // Escape closes the popup from the form too, storing nothing.
+  // Escape cancels the form back to search, storing nothing; a second Escape from search closes the popup.
+  await popup.keyboard.press('Escape');
+  await expect(popup.getByRole('combobox')).toBeFocused();
   await closingPopup(popup, () => popup.keyboard.press('Escape'));
   expect((await extension.readStorage()).mappings).toBe(doc);
 });

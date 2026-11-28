@@ -44,11 +44,8 @@ test('keyboard alone: Undo of a save, its Undo, and Undo again leave the documen
   await expect(searchBox(popup)).toBeFocused();
   await expect(footer(popup)).toHaveText('Enter does nothing · Down selects a row');
 
-  // Past the chip, Name this page, and the gear.
-  await popup.keyboard.press('Tab');
-  await popup.keyboard.press('Tab');
-  await popup.keyboard.press('Tab');
-  await popup.keyboard.press('Tab');
+  // Past the chip, Name this page, the gear, the two row pencils, and *This page is*'s pencil to the docked Undo.
+  for (let i = 0; i < 7; i++) await popup.keyboard.press('Tab');
   await expect(undo(popup)).toBeFocused();
   await expect(undo(popup)).toHaveAccessibleName('Undo saving "stocks"');
   await expect(footer(popup)).toHaveText('Enter undoes the save, removing its line');
@@ -92,10 +89,10 @@ test('the offer stays across Shift+Tab round to Undo; a key typed there goes to 
   await extension.seedStorage({ mappings: DOC });
   const { popup, saved } = await savedOnNewPage(extension, site, 'one');
   await expect(searchBox(popup)).toBeFocused();
-  // Back from the search box, round through This page is's pencil and the listed rows' pencils, to Undo. From
-  // the first control the focus wraps through Chrome's own frame and lands after the key has come up: a key sent
-  // before it lands starts from no control, so the next waits for it, as a user sees it land.
-  // The page now has the name just saved, which *This page is* says with its pencil.
+  // Back from the search box, directly to the docked Undo (and Shift+Tab past it visits the pencils without ending it).
+  await popup.keyboard.press('Shift+Tab');
+  await expect(undo(popup)).toBeFocused();
+  await expect(confirmation(popup)).toHaveText('Saved "one" as line 3');
   await popup.keyboard.press('Shift+Tab');
   await expect(thisPagePencil(popup)).toBeFocused();
   await expect(confirmation(popup)).toHaveText('Saved "one" as line 3');
@@ -105,7 +102,9 @@ test('the offer stays across Shift+Tab round to Undo; a key typed there goes to 
     await expect(rowPencils(popup).nth(pencil)).toBeFocused();
     await expect(confirmation(popup)).toHaveText('Saved "one" as line 3');
   }
-  await popup.keyboard.press('Shift+Tab');
+  await popup.keyboard.press('Tab');
+  await popup.keyboard.press('Tab');
+  await popup.keyboard.press('Tab');
   await expect(undo(popup)).toBeFocused();
   await popup.keyboard.press('Shift');
   await expect(confirmation(popup)).toHaveText('Saved "one" as line 3');

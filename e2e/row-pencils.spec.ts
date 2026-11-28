@@ -217,18 +217,14 @@ test("a change's confirmation stays while Tab and Shift+Tab cross the pencils, a
   const { text, undo } = lineConfirmation(popup);
   await expect(text).toHaveText('Removed "stockpile" from line 5');
   await expect(rowPencils(popup)).toHaveCount(3);
-  await popup.keyboard.press('Tab');
-  await popup.keyboard.press('Tab');
-  await popup.keyboard.press('Tab');
-  await popup.keyboard.press('Tab');
   await expect(undo).toBeFocused();
-  for (let i = 0; i < 3; i++) {
-    await popup.keyboard.press('Tab');
+  for (let i = 2; i >= 0; i--) {
+    await popup.keyboard.press('Shift+Tab');
     await expect(rowPencils(popup).nth(i)).toBeFocused();
     await expect(text).toHaveText('Removed "stockpile" from line 5');
   }
   // (Inside the confirmation's ten seconds: the pencils' states pass the accessibility pass in the checks above.)
-  for (let i = 0; i < 3; i++) await popup.keyboard.press('Shift+Tab');
+  for (let i = 0; i < 3; i++) await popup.keyboard.press('Tab');
   await expect(undo).toBeFocused();
   await expect(text).toHaveText('Removed "stockpile" from line 5');
   await popup.keyboard.press('Enter');

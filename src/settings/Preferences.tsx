@@ -5,6 +5,7 @@
 // System, and Preferences (G23). The learned usage is removed by the worker, its only writer (R1).
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { SearchOrder } from '../document/search';
+import { useEscape } from '../escape';
 import {
   readPopupSettingsView,
   readSearchOrder,
@@ -140,6 +141,15 @@ export function Preferences({ sayWhatEnterDoes }: SettingsViewProps) {
     returnFocusToReset.current = true;
     setReset('idle');
   };
+
+  useEscape(() => {
+    if (resetInFlight.current) return true;
+    if (reset === 'confirming') {
+      cancelReset();
+      return true;
+    }
+    return false;
+  });
 
   const confirmReset = async () => {
     if (resetInFlight.current) return;

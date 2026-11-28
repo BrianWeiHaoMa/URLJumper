@@ -44,7 +44,7 @@ export interface Opener {
  */
 type View =
   | { kind: 'search' }
-  | { kind: 'name'; name: string; subject: NameSubject; opened: number }
+  | { kind: 'name'; name: string; subject: NameSubject; opened: number; fromCommandOrMenu: boolean; preTyped: boolean }
   | { kind: 'editor'; anchor: Anchor; argument: string | null; opened: number }
   | { kind: 'settings' };
 
@@ -55,6 +55,8 @@ export interface State {
   opener: Opener | undefined;
   view: View;
   typed: string;
+  /** Whether the user typed into the search box before an asked Name form opened (In use, "Jump"). */
+  typedBeforeOpen: boolean;
   list: ListState;
   /** How many times the selection has been set, by Up or Down or by a new list: each brings its row into view (G3). */
   selections: number;
@@ -102,6 +104,7 @@ export function initialState(): State {
     opener: undefined,
     view: { kind: 'search' },
     typed: '',
+    typedBeforeOpen: false,
     list: NO_ROWS,
     selections: 0,
     mode: 'new-tab',
@@ -130,7 +133,7 @@ function reduceAction(state: State, action: Action): State {
       return openAsked({ ...state, opener: action.opener, mode: action.opener.mode }, action.now);
     case 'typed':
       // An edit of the search box is the user's next action (G15).
-      return { ...state, typed: action.typed, list: listFor(state, action.typed, action.now), selections: state.selections + 1, message: null, confirmed: null };
+      return { ...state, typed: action.typed, typedBeforeOpen: true, list: listFor(state, action.typed, action.now), selections: state.selections + 1, message: null, confirmed: null };
     case 'move': {
       const list = move(state.list, action.step);
       return { ...state, list, selections: state.selections + 1, confirmed: list.selected === state.list.selected ? state.confirmed : null };
@@ -151,7 +154,7 @@ function reduceAction(state: State, action: Action): State {
     case 'jump-refused':
       return { ...state, jumping: false, message: action.message };
     case 'name':
-      return withForm(state, action.name, { kind: 'page', url: state.opener?.url, title: state.opener?.title });
+      return withForm(state, action.name, { kind: 'page', url: state.opener?.url, title: state.opener?.title }, false, false);
     case 'cancel':
       return { ...state, view: { kind: 'search' } };
     case 'settings':
@@ -169,12 +172,13 @@ function reduceAction(state: State, action: Action): State {
       };
     case 'changed':
       // A change the Name form or the editor stored: back to a blank search box, where an Enter left over from
-      // the save opens nothing (G3, G4), with its confirmation.
+      // the save opens nothing (G3, G4), with its confirmation; Delete focuses Undo directly (G15).
       return {
         ...state,
         view: { kind: 'search' },
         typed: '',
         list: listFor(state, '', action.now),
+        focused: action.outcome.kind === 'removed' ? 'undo' : null,
         message: null,
         confirmed: { id: state.count + 1, outcome: action.outcome },
         count: state.count + 1,
@@ -187,8 +191,8 @@ function reduceAction(state: State, action: Action): State {
   }
 }
 
-function withForm(state: State, name: string, subject: NameSubject): State {
-  return { ...state, view: { kind: 'name', name, subject, opened: state.count + 1 }, focused: null, confirmed: null, count: state.count + 1 };
+function withForm(state: State, name: string, subject: NameSubject, fromCommandOrMenu: boolean, preTyped: boolean): State {
+  return { ...state, view: { kind: 'name', name, subject, opened: state.count + 1, fromCommandOrMenu, preTyped }, focused: null, confirmed: null, count: state.count + 1 };
 }
 
 /**
@@ -198,7 +202,7 @@ function withForm(state: State, name: string, subject: NameSubject): State {
 function openAsked(state: State, now: number): State {
   const { opener, stored } = state;
   if (opener?.asks === undefined || stored === undefined) return state;
-  const opened = withForm({ ...state, opener: { ...opener, asks: undefined }, typed: '' }, state.typed, opener.asks);
+  const opened = withForm({ ...state, opener: { ...opener, asks: undefined }, typed: '' }, state.typed, opener.asks, true, state.typed !== '' || state.typedBeforeOpen);
   return { ...opened, list: listFor(opened, '', now) };
 }
 

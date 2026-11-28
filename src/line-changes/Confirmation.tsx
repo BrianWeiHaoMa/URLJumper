@@ -3,7 +3,7 @@
 // itself offering Undo (`outcomes.ts`). A refused Undo says nothing was stored and why, offering nothing.
 // Each lives in its host's memory alone (State) and only until the first of the user's next action in that
 // view, ten seconds, or the page closing (G15). It writes only through the worker's *undo* (R1).
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { send } from '../requests';
 import { confirmationText, outcomeOfUndo, undoLabel, type Confirmed, type Outcome } from './outcomes';
 import './confirmation.css';
@@ -30,6 +30,20 @@ interface ConfirmationProps {
 
 export function Confirmation({ confirmed, own, undoing, onUndo, onUndoFocus, onTyping }: ConfirmationProps) {
   const { outcome } = confirmed;
+  const textRef = useRef<HTMLParagraphElement>(null);
+  const text = confirmationText(outcome);
+  // Keep overflowing confirmation text keyboard-scrollable without adding a Tab stop for ordinary confirmations (G7, G32).
+  useLayoutEffect(() => {
+    const element = textRef.current;
+    if (element === null) return;
+    const sync = () => {
+      element.tabIndex = element.scrollHeight > element.clientHeight ? 0 : -1;
+    };
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [text]);
   const onKeyDown = (event: ReactKeyboardEvent) => {
     // A held Enter undoes once, not back and forth.
     if (event.key === 'Enter' && event.repeat) event.preventDefault();
@@ -38,8 +52,8 @@ export function Confirmation({ confirmed, own, undoing, onUndo, onUndoFocus, onT
   return (
     <div className={outcome.kind === 'refused' ? 'confirmation refused' : 'confirmation'} ref={own}>
       {/* The same live region for every outcome, so a screen reader hears each one replace the last. */}
-      <p className="confirmation-text" role="status">
-        {confirmationText(outcome)}
+      <p ref={textRef} className="confirmation-text" role="status">
+        {text}
       </p>
       {outcome.kind !== 'refused' && (
         <button
@@ -93,11 +107,14 @@ export function useConfirmationLifetime(confirmed: Confirmed | null, end: (id: n
   useEffect(() => {
     if (confirmed === null) return;
     const ownTarget = (event: Event) => event.target instanceof Node && own.current?.contains(event.target) === true;
+    const disabledTarget = (event: Event) => event.target instanceof Element && event.target.closest('[aria-disabled="true"], :disabled') !== null;
     const onKey = (event: KeyboardEvent) => {
+      if (event.repeat || event.isComposing) return;
+      if (event.key === 'Enter' && disabledTarget(event)) return;
       if ((event.key === 'Enter' || event.key === 'Escape') && !ownTarget(event)) end(confirmed.id);
     };
     const onClick = (event: MouseEvent) => {
-      if (event.target instanceof Element && event.target.closest(CONTROLS) && !ownTarget(event)) end(confirmed.id);
+      if (event.target instanceof Element && event.target.closest(CONTROLS) && !disabledTarget(event) && !ownTarget(event)) end(confirmed.id);
     };
     const timer = setTimeout(() => end(confirmed.id), LIFETIME_MS);
     // Captured, so the confirmation has ended before the key or click does what it does.
