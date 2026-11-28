@@ -21,19 +21,19 @@ WHAT IT DOES
 
 • Jump. Alt+N opens the popup; Alt+M opens it with Enter set to open in this tab instead of a new one. The matching mappings appear as you type, a name typed in full first. Enter opens the selected one, Shift+Enter opens it the other way, Up and Down move, Escape closes.
 
-• Name this page. Press Alt+Shift+N, right-click a page or a link and choose Name this page (or Name this link) in URLJumper, or use the popup's Name this page button. Type a name, press Enter, and the line is written into your document. A name that is already taken is refused, with its line number and an offer to edit that mapping instead.
+• Name this page. Click the + button beside Settings in the popup, right-click a page or a link and choose Name this page (or Name this link) in URLJumper, or use the suggested Alt+Shift+N shortcut (Chrome reserves Alt+Shift+N on Windows and Linux). Type a name, press Enter, and the line is written into your document. A name that is already taken is refused, with its line number and an offer to edit that mapping instead.
 
 • Search through a name. Put %s in a URL, and what you type after the name goes there. With the line
   yt   https://www.youtube.com/results?search_query=%s
 typing "yt lo-fi beats" and pressing Enter searches YouTube for lo-fi beats.
 
-• Jump from the address bar. Type uj, a space, and a name: Chrome lists your mappings in the order the popup would, and Enter opens the top one. If nothing matches, Enter searches your text with your default search engine.
+• Jump from the address bar. Type uj, a space, and a name: Chrome lists your mappings in the order the popup would, and Enter opens the selected suggestion (the top match by default). If nonblank text matches nothing, Enter searches it with your default search engine; blank input does nothing.
 
 • Smart order, if you want it. Lists the mappings you used recently first. New installs start with it on; if you are upgrading from 1.x, your list keeps the order of your document until you turn it on in Preferences.
 
-• Edit the way you like. The List view edits the document line by line: rename, delete, or move, each change saved at once with Undo. The Text view edits the whole document as text, and every error it finds names its line. Import and Export move the document as a .txt file.
+• Edit the way you like. Start from an empty document with Name this page or Load example mappings. Open Settings in the popup (choose what view Popup settings open on in Preferences, or click Open in tab for the full settings page). The List view edits the document line by line: rename, delete, or move, each change saved at once with Undo. The Text view edits the whole document as text, and every error it finds names its line. Import… loads any UTF-8 text file you choose as an unsaved draft until you press Save; Export… downloads your stored UTF-8 document unchanged as URLJumperMappings.txt.
 
-• Light and dark theme, following your system or set by you. Everything works from the keyboard.
+• Light and dark theme, following your system or set by you. Everything works from the keyboard. Requires Chrome 127 or later.
 
 YOUR DOCUMENT
 
@@ -58,8 +58,8 @@ SHORTCUTS
 
 Alt+N: open URLJumper; Enter opens in a new tab
 Alt+M: open URLJumper; Enter opens in this tab
-Alt+Shift+N: name this page
-Change them at chrome://extensions/shortcuts. Where another program already uses a key, Chrome leaves that shortcut unassigned, and that page lets you choose one.
+Alt+Shift+N (suggested): name this page — Chrome reserves Alt+Shift+N on Windows and Linux (for a new split tab), so use + in the popup, right-click, or assign your own key
+Change them at chrome://extensions/shortcuts. Where Chrome itself or another program already uses a key, Chrome leaves that shortcut unassigned, and that page lets you choose one.
 
 URLJumper is open source (MIT): https://github.com/BrianWeiHaoMa/URLJumper
 Found a bug, or want something added? Open an issue there.
@@ -72,10 +72,10 @@ Developers: Brian Wei Hao Ma, Ryan B. Green
 Each is a real capture of the built extension in Chromium at a display scale of 1.25, set in a captioned frame.
 
 1. `screenshot-1-jump.png`: the popup over a page with `ma` typed, three matches, and the footer saying what Enter does.
-2. `screenshot-2-name-this-page.png`: the Name form for the page the popup was opened on, with its title, host, URL, an empty Note field, the Section choice, and the preview of the line to be written.
+2. `screenshot-2-name-this-page.png`: the Name form for the page the popup was opened on, with its title, host, URL, an empty Note field, the Section choice, the preview of the line to be written, Save and Cancel, and the footer.
 3. `screenshot-3-search-through-a-name.png`: `yt lo-fi beats` typed, and the argument row showing the filled YouTube search URL.
-4. `screenshot-4-your-document.png`: the settings page's Text view, showing the document with comment headings, notes, and aligned columns.
-5. `screenshot-5-list-view-dark.png`: the settings page's List view in the dark theme, rows under their heading with line numbers and a note.
+4. `screenshot-4-your-document.png`: the settings page's Text view, showing the document with comment headings, notes, aligned columns, labeled Import… and Export… controls, and Save.
+5. `screenshot-5-list-view-dark.png`: the widened settings page's List view in the dark theme, with labeled Add mapping and rows under their heading with line numbers and notes.
 6. `screenshot-6-address-bar.png`: Chrome's address bar in keyword mode after `uj ma`, listing the same three matches.
 
 The store takes five screenshots at most. Upload 1, 2, 3, 4, and 6: each shows a different way in or a different face of the document, and the address bar is the one Chrome draws itself. Screenshot 5 is the spare, for when the dark theme should be seen.
