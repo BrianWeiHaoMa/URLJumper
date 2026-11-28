@@ -298,7 +298,7 @@ test('Open in text opens the Text view in a tab with the caret on the line where
   await expect.poll(() => extension.tabUrls()).toContain(extension.url('options.html#view=text&line=6'));
   const view = textView(options);
   await expect(view.area).toBeEditable();
-  await expect.poll(() => caret(view.area)).toMatchObject({ focused: true, line: 6, atLineStart: true });
+  await expect.poll(() => caret(view.area)).toMatchObject({ focused: true, line: 6, wholeLine: true });
 });
 
 test("Cancel returns to search as it was left: the typed text, the window, the selection, and the chip's mode; nothing is stored", async ({ extension, site }) => {

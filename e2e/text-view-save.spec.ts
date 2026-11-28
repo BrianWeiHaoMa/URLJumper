@@ -33,7 +33,7 @@ async function mostCommonFailure(page: Page, view: TextView, stored: string, rea
   const typed = stored.replace(lines(20)[11]!, 'stocks');
   await expect(view.area).toHaveValue(typed);
   await view.save.click();
-  await expect(view.status).toHaveText('Not saved');
+  await expect(view.status).toHaveText('Not saved: 1 error');
   await expect(view.errors).toHaveText(['Line 12: expected a name and a URL']);
   await expect(view.area).toHaveValue(typed);
   await expect(view.area).toBeEditable();
@@ -48,8 +48,11 @@ async function mostCommonFailure(page: Page, view: TextView, stored: string, rea
       area.scrollTop = area.scrollHeight;
     });
     await activate();
-    expect(await caret(view.area)).toEqual({ focused: true, line: 12, atLineStart: true, inView: true });
-    expect(await view.area.evaluate((area: HTMLTextAreaElement) => area.selectionStart)).toBe(typed.indexOf('stocks'));
+    expect(await caret(view.area)).toEqual({ focused: true, line: 12, wholeLine: true, inView: true });
+    expect(await view.area.evaluate((area: HTMLTextAreaElement) => [area.selectionStart, area.selectionEnd])).toEqual([
+      typed.indexOf('stocks'),
+      typed.indexOf('stocks') + 'stocks'.length,
+    ]);
     await expect(view.area).toHaveValue(typed);
   }
   expect((await readStorage()).mappings).toBe(stored);
@@ -118,7 +121,7 @@ test('every error is listed in line order, each naming its line, and the first o
   const draft = ['mail  https://mail/', 'just-a-name', 'b  https://b/', '\\ a heading', 'a  example.com', '', 'c  https://c/', 'd  https://d/', 'Mail  https://m/'].join('\n');
   await view.area.fill(draft);
   await view.save.click();
-  await expect(view.status).toHaveText('Not saved');
+  await expect(view.status).toHaveText('Not saved: 3 errors');
   await expect(view.errors).toHaveText([
     'Line 2: expected a name and a URL',
     'Line 5: expected a URL that begins with a scheme, such as https:',
@@ -234,7 +237,7 @@ test('a document of 10,000 lines and about 1 MB opens whole; one broken line is 
   expect(await view.area.evaluate((area: HTMLTextAreaElement) => area.value.length)).toBe(stored.length);
   await retypeLine(view, 5_000, 'broken');
   await view.save.click();
-  await expect(view.status).toHaveText('Not saved');
+  await expect(view.status).toHaveText('Not saved: 1 error');
   await expect(view.errors).toHaveText(['Line 5000: expected a name and a URL']);
   expect((await extension.readStorage()).mappings).toBe(stored);
   await retypeLine(view, 5_000, 'fixed  https://fixed.example/');

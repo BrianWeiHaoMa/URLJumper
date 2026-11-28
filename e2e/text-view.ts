@@ -18,6 +18,10 @@ export function textView(page: Page) {
     save: page.getByRole('button', { name: 'Save', exact: true }),
     /** What the last Save came to: *Saved*, *Not saved*, and why. */
     status: page.locator('.text-view-status'),
+    caretReadout: page.locator('.text-view-caret'),
+    dirtyLabel: page.locator('.text-view-dirty-label'),
+    discardChanges: page.getByRole('button', { name: 'Discard changes', exact: true }),
+    exportNotice: page.locator('.text-view-file-status'),
     errors: page.getByRole('list', { name: 'Errors' }).getByRole('button'),
     copyTabUrl: page.getByRole('button', { name: 'Copy tab URL' }),
     /** The offer a Save refused because the stored document changed makes: to bring that change into the text. */
@@ -164,17 +168,20 @@ export async function typeAtEnd(view: TextView, text: string) {
   await view.area.page().keyboard.type(text);
 }
 
-/** Where the caret is: the text area has the focus, its line (from 1, counting the text area's lines), and whether that line is inside the text area's visible box. */
+/** Where the caret/selection is: focus, 1-based line, whether the whole target line (without `\n`) is selected, and whether it is in view. */
 export function caret(area: Locator) {
   return area.evaluate((area: HTMLTextAreaElement) => {
     const style = getComputedStyle(area);
     const lineHeight = parseFloat(style.lineHeight);
     const row = area.value.slice(0, area.selectionStart).split('\n').length - 1;
     const top = parseFloat(style.paddingTop) + row * lineHeight - area.scrollTop;
+    const lineStart = area.selectionStart === 0 || area.value[area.selectionStart - 1] === '\n';
+    const nextBreak = area.value.indexOf('\n', area.selectionStart);
+    const expectedEnd = nextBreak === -1 ? area.value.length : nextBreak;
     return {
       focused: document.activeElement === area,
       line: row + 1,
-      atLineStart: area.selectionStart === area.selectionEnd && (area.selectionStart === 0 || area.value[area.selectionStart - 1] === '\n'),
+      wholeLine: lineStart && area.selectionEnd === expectedEnd,
       inView: area.wrap === 'off' && top >= 0 && top + lineHeight <= area.clientHeight,
     };
   });

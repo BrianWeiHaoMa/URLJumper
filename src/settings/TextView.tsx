@@ -19,15 +19,12 @@
 // whether to replace another view's kept draft with unsaved changes (G19, G20). A switch to the List view over
 // unsaved changes asks first: save and switch, keep the draft and switch, or stay (`SwitchQuestion`; G19).
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { documentErrors, type DocumentError } from '../document/grammar';
-import { textAreaLineStart } from '../document/lines';
+import { documentErrors } from '../document/grammar';
 import { mergeTexts, type MergePart } from '../document/merge';
 import { documentHolds, isDraft, isNamed, nameOf, type Draft } from '../draft';
 import { useEscape } from '../escape';
 import { chromeMessage, send } from '../requests';
 import { readMappings } from '../stored-document';
-import { COPY_TAB_URL_SAYS } from './copy-tab-url';
-import { CopyTabUrl } from './CopyTabUrl';
 import { discardDraft, draftRequestsAnswered, keepDraft, type DraftKeeping, type Edit } from './draft-keeping';
 import { DraftOffer } from './DraftOffer';
 import { Export, EXPORT_FILE_NAME } from './Export';
@@ -35,21 +32,19 @@ import { Import, type ImportedText } from './Import';
 import { MergeOffer } from './MergeOffer';
 import type { SettingsView, SettingsViewProps } from './settings-view';
 import { SwitchQuestion } from './SwitchQuestion';
+import {
+  isTextDirty,
+  placeCaret,
+  selectTextAreaLine,
+  useTextEditorErgonomics,
+  whatEnterDoes,
+  type Focused,
+  type Outcome,
+} from './text-editor';
+import { TextEditorStatus } from './TextEditorStatus';
 import { TextErrors } from './TextErrors';
 import './settings.css';
 import './text-view.css';
-
-/** What the last Save came to, or why the document could not be read; shown until the next Save. */
-type Outcome =
-  | { kind: 'saved' }
-  | { kind: 'errors'; errors: DocumentError[] }
-  | { kind: 'changed' }
-  | { kind: 'merged' }
-  | { kind: 'failed'; message: string }
-  | { kind: 'unread'; message: string };
-
-/** Where the focus is among the view's controls, which says what Enter does: an error by its line. */
-type Focused = 'text' | 'save' | 'copy' | { line: number } | null;
 
 /** What Import's file meets in the view: nothing unsaved; unsaved text Chrome did not keep, with what Chrome said; or unsaved text the view asks about. */
 type ImportMeets = { kind: 'nothing-unsaved' } | { kind: 'not-kept'; message: string } | { kind: 'asked' };
@@ -61,6 +56,8 @@ type ImportMeets = { kind: 'nothing-unsaved' } | { kind: 'not-kept'; message: st
  */
 export function TextView({ headerControls, sayWhatEnterDoes, caretLine, ...props }: SettingsViewProps) {
   const [imported, setImported] = useState<{ file: ImportedText; count: number }>();
+  const [dirty, setDirty] = useState(false);
+  const hasUnsaved = useRef((_storedText: string) => false);
   // Set by the view as it opens. Import over unsaved text is refused when Chrome did not keep it, and else asked
   // about in the view that holds it, never taken by a view shown afresh (G19).
   const meetImport = useRef(async (_file: ImportedText): Promise<ImportMeets> => ({ kind: 'nothing-unsaved' }));
@@ -79,13 +76,15 @@ export function TextView({ headerControls, sayWhatEnterDoes, caretLine, ...props
   return (
     <>
       <Import header={headerControls} onImport={take} onFocusChange={focusChange('import')} />
-      <Export header={headerControls} onFocusChange={focusChange('export')} />
+      <Export header={headerControls} hasUnsavedEdits={(text) => hasUnsaved.current(text)} dirty={dirty} onFocusChange={focusChange('export')} />
       <TextEditor
         key={imported?.count ?? 0}
         {...props}
         caretLine={imported === undefined ? caretLine : undefined}
         imported={imported?.file}
         meetImport={meetImport}
+        hasUnsaved={hasUnsaved}
+        onDirtyChange={setDirty}
         sayWhatEnterDoes={setEditorSays}
       />
     </>
@@ -103,9 +102,12 @@ interface TextEditorProps extends SettingsViewProps {
    * meets, the view asking first about unsaved text Chrome kept.
    */
   meetImport: RefObject<(file: ImportedText) => Promise<ImportMeets>>;
+  /** Reports whether this editor holds unsaved changes against `storedText` (shared with Export). */
+  hasUnsaved: RefObject<(storedText: string) => boolean>;
+  onDirtyChange(dirty: boolean): void;
 }
 
-function TextEditor({ sayWhatEnterDoes, caretLine, openerTab, imported, meetImport, guardSwitch }: TextEditorProps) {
+function TextEditor({ sayWhatEnterDoes, caretLine, openerTab, imported, meetImport, hasUnsaved, onDirtyChange, guardSwitch }: TextEditorProps) {
   const root = useRef<HTMLDivElement>(null);
   const textArea = useRef<HTMLTextAreaElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
@@ -160,6 +162,20 @@ function TextEditor({ sayWhatEnterDoes, caretLine, openerTab, imported, meetImpo
   const [asking, setAsking] = useState(false);
   // What Enter does on the question's control that has the focus.
   const [questionSays, setQuestionSays] = useState<string | null>(null);
+  const saveRef = useRef<() => Promise<boolean>>(async () => false);
+  const ergonomics = useTextEditorErgonomics({
+    textArea,
+    keeping,
+    stored,
+    base,
+    loadedText,
+    mounted,
+    outcome,
+    setOutcome,
+    onDirtyChange,
+    canDiscard: () => everLoaded.current && !inFlight.current && offer === null && keptNow.current === null && importing.current === null && ownAskedNow.current === null && switching.current === null,
+    onSave: () => saveRef.current(),
+  });
 
   // The document is read as the view opens and again after every change to it (State). A read that lands
   // while nothing is typed loads the stored document as both texts; one that lands over typing changes
@@ -177,6 +193,7 @@ function TextEditor({ sayWhatEnterDoes, caretLine, openerTab, imported, meetImpo
       () => void read(),
     );
     keeping.current = keeper;
+    hasUnsaved.current = (storedText: string) => isTextDirty(keeper, storedText);
     meetImport.current = async (file) => {
       await keeper.flush();
       await saveEnded.current;
@@ -194,17 +211,20 @@ function TextEditor({ sayWhatEnterDoes, caretLine, openerTab, imported, meetImpo
       if (!everLoaded.current) return firstShown(area, storedText, draft);
       if (keptNow.current !== null) follow(storedText, draft);
       if (inFlight.current) return;
-      // Nothing typed since the load: the text area holds what it loaded, and the keeper keeps no text the loaded
-      // document does not hold, as it keeps one typed back to a CRLF document's, with LF endings (S14, G19).
-      if (storedText !== base.current && area.value === loadedText.current && !keeper.unsaved(base.current)) {
+      // Nothing typed since the load: compare against `storedText` (not `base.current`) so a draft edited
+      // back to `base` while another tab saved newer text is never silently overwritten or discarded (G18, G19).
+      if (storedText !== base.current && area.value === loadedText.current && !keeper.unsaved(storedText)) {
         const [start, end] = [area.selectionStart, area.selectionEnd];
         area.value = storedText;
         base.current = storedText;
         loadedText.current = area.value;
         area.setSelectionRange(Math.min(start, area.value.length), Math.min(end, area.value.length));
+        ergonomics.clearRevalidate();
         setOutcome(null);
         keeper.settled();
+        ergonomics.syncCaret();
       }
+      ergonomics.syncDirty();
       // After any load above, which leaves nothing unsaved.
       switchUnasked();
     };
@@ -252,6 +272,7 @@ function TextEditor({ sayWhatEnterDoes, caretLine, openerTab, imported, meetImpo
     return () => {
       open = false;
       mounted.current = false;
+      switching.current = null;
       chrome.storage.onChanged.removeListener(changed);
       window.removeEventListener('pagehide', leaving);
       // Leaving the view while the page stays open, by Back or for another view, sends what is not yet sent (G19).
@@ -295,8 +316,13 @@ function TextEditor({ sayWhatEnterDoes, caretLine, openerTab, imported, meetImpo
       // With a draft to drop, Import's file waits for the drop.
       if (draft !== undefined) drop(draft);
       else takeImport();
-      if (importing.current === null) placeCaret(area, line === undefined ? 0 : textAreaLineStart(storedText, line), line !== undefined);
+      if (importing.current === null) {
+        if (line === undefined) placeCaret(area, { start: 0, end: 0 }, false);
+        else selectTextAreaLine(area, line, true, storedText);
+      }
     }
+    ergonomics.syncDirty();
+    ergonomics.syncCaret();
     setLoaded(true);
   };
 
@@ -329,7 +355,10 @@ function TextEditor({ sayWhatEnterDoes, caretLine, openerTab, imported, meetImpo
     loadedText.current = null;
     keeping.current?.edited(area.value, base.current, stored.current, madeAt);
     void keeping.current?.flush();
-    placeCaret(area, 0, true);
+    ergonomics.setImportedFileName(file.fileName);
+    ergonomics.syncDirty();
+    placeCaret(area, { start: 0, end: 0 }, true);
+    ergonomics.syncCaret();
     settleSwitchWithFile(true);
   };
 
@@ -365,7 +394,11 @@ function TextEditor({ sayWhatEnterDoes, caretLine, openerTab, imported, meetImpo
     setKept(null);
     setDiscardFailure(null);
     const line = firstCaretLine.current;
-    if (area !== null && hadFocus) placeCaret(area, line === undefined ? 0 : textAreaLineStart(area.value, line), true);
+    if (area !== null && hadFocus) {
+      if (line === undefined) placeCaret(area, { start: 0, end: 0 }, true);
+      else selectTextAreaLine(area, line, true, area.value === loadedText.current ? stored.current : area.value);
+      ergonomics.syncCaret();
+    }
   };
 
   // The draft's own text and base: the base it was typed against, so a Save over a document changed since is
@@ -379,7 +412,10 @@ function TextEditor({ sayWhatEnterDoes, caretLine, openerTab, imported, meetImpo
     // The resumed text is the user's: no read replaces it, as after a Save that did not store.
     loadedText.current = null;
     keeping.current?.holds(draft);
+    ergonomics.setImportedFileName(null);
     withdraw();
+    ergonomics.syncDirty();
+    ergonomics.syncCaret();
   };
 
   const discardInFlight = useRef(false);
@@ -425,11 +461,16 @@ function TextEditor({ sayWhatEnterDoes, caretLine, openerTab, imported, meetImpo
     area.value = asked.file.text;
     base.current = stored.current;
     loadedText.current = null;
+    ergonomics.clearRevalidate();
     setOffer(null);
     setOutcome(null);
+    ergonomics.clearDiscardFailure();
     keeping.current?.edited(area.value, base.current, stored.current);
     void keeping.current?.flush();
-    placeCaret(area, 0, true);
+    ergonomics.setImportedFileName(asked.file.fileName);
+    ergonomics.syncDirty();
+    placeCaret(area, { start: 0, end: 0 }, true);
+    ergonomics.syncCaret();
   };
   const keepOwnInsteadOfImport = () => {
     ownAskedNow.current = null;
@@ -447,7 +488,8 @@ function TextEditor({ sayWhatEnterDoes, caretLine, openerTab, imported, meetImpo
   // Whether the Save stored the text.
   const save = async (): Promise<boolean> => {
     const area = textArea.current;
-    if (area === null || !everLoaded.current || inFlight.current || offer !== null || keptNow.current !== null || importing.current !== null || ownAskedNow.current !== null || switching.current !== null) return false;
+    if (area === null || !everLoaded.current || inFlight.current || ergonomics.discardInFlight.current || offer !== null || keptNow.current !== null || importing.current !== null || ownAskedNow.current !== null || switching.current !== null) return false;
+    ergonomics.clearRevalidate();
     const text = area.value;
     const errors = documentErrors(text);
     if (errors.length > 0) {
@@ -460,16 +502,23 @@ function TextEditor({ sayWhatEnterDoes, caretLine, openerTab, imported, meetImpo
     saveEnded.current = new Promise((resolve) => (ended = resolve));
     setSaving(true);
     setOutcome(null);
+    ergonomics.clearDiscardFailure();
     // The text submitted is the draft first, so a Save refused, or cut short by the popup closing, leaves it kept.
     await keeping.current?.flush();
     const reply = await send({ kind: 'replace', text, base: base.current });
     inFlight.current = false;
+    if (!mounted.current) {
+      ended();
+      return reply.kind === 'applied';
+    }
     setSaving(false);
     loadedText.current = reply.kind === 'applied' ? text : null;
     if (reply.kind === 'applied') {
       base.current = text;
       keeping.current?.settled();
+      ergonomics.setImportedFileName(null);
       setOutcome({ kind: 'saved' });
+      ergonomics.syncDirty();
       switchUnasked();
     } else if (reply.kind === 'invalid') setOutcome({ kind: 'errors', errors: documentErrors(text) });
     else if (reply.kind === 'changed') {
@@ -483,6 +532,7 @@ function TextEditor({ sayWhatEnterDoes, caretLine, openerTab, imported, meetImpo
     ended();
     return reply.kind === 'applied';
   };
+  saveRef.current = save;
 
   // The question's answers. *Save and switch* is the view's own Save, and the switch follows only once it stored
   // the text; else the view stays as a plain Save leaves it, the focus on Save (G17, G18, G21). *Stay* gives the
@@ -521,6 +571,7 @@ function TextEditor({ sayWhatEnterDoes, caretLine, openerTab, imported, meetImpo
   // A question whose text the stored document comes to hold, as a Save in flight as it was asked stores it, has
   // nothing left to ask: it goes, and the switch goes ahead, as one with nothing unsaved does (G19).
   const switchUnasked = () => {
+    if (!mounted.current) return;
     const proceed = switching.current;
     if (proceed === null || keeping.current?.unsaved(stored.current) === true) return;
     switching.current = null;
@@ -535,18 +586,16 @@ function TextEditor({ sayWhatEnterDoes, caretLine, openerTab, imported, meetImpo
   const bringIn = (merged: string) => {
     const area = textArea.current;
     if (area === null || offer === null) return;
+    ergonomics.clearRevalidate();
     area.value = merged;
     base.current = offer.stored;
     setOffer(null);
     setOutcome({ kind: 'merged' });
-    placeCaret(area, 0, true);
+    ergonomics.clearDiscardFailure();
+    placeCaret(area, { start: 0, end: 0 }, true);
     keepText();
-  };
-
-  // The caret at the start of `line` of the text as the text area holds it now, the line in view (G17).
-  const showLine = (line: number) => {
-    const area = textArea.current;
-    if (area !== null) placeCaret(area, textAreaLineStart(area.value, line), true);
+    ergonomics.syncDirty();
+    ergonomics.syncCaret();
   };
 
   const waiting = ownAsked !== null ? 'question' : kept === null ? (importingName === null ? null : 'import') : importingName === null ? 'offer' : 'question';
@@ -559,7 +608,7 @@ function TextEditor({ sayWhatEnterDoes, caretLine, openerTab, imported, meetImpo
         : null;
   const saveWaits = !loaded || saving || offer !== null || waiting !== null;
   useEscape(() => {
-    if (inFlight.current || keepingToSwitch.current || discardInFlight.current) return true;
+    if (inFlight.current || keepingToSwitch.current || discardInFlight.current || ergonomics.discardInFlight.current) return true;
     if (asking) {
       stay();
       return true;
@@ -570,7 +619,7 @@ function TextEditor({ sayWhatEnterDoes, caretLine, openerTab, imported, meetImpo
     }
     return false;
   });
-  const enter = questionSays ?? offerSays ?? whatEnterDoes(focused, { loaded, saving, offered: offer !== null, waiting, asking });
+  const enter = questionSays ?? offerSays ?? whatEnterDoes(focused, { loaded, saving, discarding: ergonomics.discarding, offered: offer !== null, waiting, asking });
   useEffect(() => sayWhatEnterDoes?.(enter), [enter, sayWhatEnterDoes]);
 
   return (
@@ -609,6 +658,7 @@ function TextEditor({ sayWhatEnterDoes, caretLine, openerTab, imported, meetImpo
         className="text-view-area"
         aria-label="Document"
         aria-describedby="text-view-hint"
+        aria-invalid={outcome?.kind === 'errors' ? true : undefined}
         wrap="off"
         spellCheck={false}
         autoComplete="off"
@@ -619,94 +669,36 @@ function TextEditor({ sayWhatEnterDoes, caretLine, openerTab, imported, meetImpo
         readOnly={saveWaits || asking}
         onInput={() => {
           keepText();
+          ergonomics.syncDirty();
+          ergonomics.syncCaret();
+          ergonomics.clearDiscardFailure();
           setOutcome((shown) => (shown?.kind === 'saved' ? null : shown));
+          ergonomics.scheduleRevalidate();
         }}
+        onKeyUp={ergonomics.syncCaret}
+        onClick={ergonomics.syncCaret}
+        onSelect={ergonomics.syncCaret}
         onFocus={() => setFocused('text')}
         onBlur={() => setFocused(null)}
       />
-      <div className="settings-action">
-        <button
-          ref={saveButton}
-          type="button"
-          className="settings-button settings-button-primary"
-          aria-disabled={saveWaits || asking}
-          onClick={() => void save()}
-          onFocus={() => setFocused('save')}
-          onBlur={() => setFocused(null)}
-        >
-          Save
-        </button>
-        {openerTab && <CopyTabUrl url={openerTab.url} onFocusChange={(on) => setFocused(on ? 'copy' : null)} />}
-      </div>
-      <p className="text-view-status" role="status">
-        {saving ? 'Saving…' : outcome === null ? '' : outcomeText(outcome)}
-      </p>
-      {notKept !== null && (
-        <p className="settings-alert" role="alert">
-          Your unsaved text is not kept for later, so it is lost if this view closes; it is still here to save. Chrome said: {notKept}
-        </p>
-      )}
+      <TextEditorStatus
+        saveButton={saveButton}
+        saveDisabled={saveWaits || asking || ergonomics.discarding}
+        onSave={() => void save()}
+        openerTab={openerTab}
+        caret={ergonomics.caret}
+        showDirty={ergonomics.dirty && !saving && offer === null && waiting === null && !asking}
+        importedFileName={ergonomics.importedFileName}
+        discarding={ergonomics.discarding}
+        onDiscard={() => void ergonomics.discardOwnChanges()}
+        discardFailure={ergonomics.discardFailure}
+        saving={saving}
+        outcome={outcome}
+        notKept={notKept}
+        onFocus={setFocused}
+      />
       {offer !== null && <MergeOffer parts={offer.parts} onBringIn={bringIn} onSayEnter={setOfferSays} />}
-      {outcome?.kind === 'errors' && <TextErrors errors={outcome.errors} onShow={showLine} onFocusLine={(line) => setFocused(line === null ? null : { line })} />}
+      {outcome?.kind === 'errors' && <TextErrors errors={outcome.errors} onShow={ergonomics.showErrorLine} onFocusLine={(line) => setFocused(line === null ? null : { line })} />}
     </div>
   );
-}
-
-/**
- * What Enter does where the focus is (L2), given whether the document is read, a Save is under way, a change is
- * offered, what the view waits for: a kept draft offered, asked about for Import, or Import's file going in, and
- * whether a switch to the List view is asked about.
- */
-function whatEnterDoes(
-  focused: Focused,
-  { loaded, saving, offered, waiting, asking }: { loaded: boolean; saving: boolean; offered: boolean; waiting: 'offer' | 'question' | 'import' | null; asking: boolean },
-): string {
-  if (focused === null) return 'Enter does nothing';
-  if (focused === 'copy') return COPY_TAB_URL_SAYS;
-  if (typeof focused === 'object') return `Enter moves the caret to line ${focused.line}`;
-  if (!loaded) return 'Enter does nothing until the document is read';
-  if (saving) return 'Saving · Enter does nothing until it is stored';
-  if (offered) return 'Enter does nothing until the change is brought in';
-  if (waiting === 'offer') return 'Enter does nothing until the unsaved text is resumed or discarded';
-  if (waiting === 'question') return 'Enter does nothing until the unsaved text is kept or replaced';
-  if (waiting === 'import') return 'Enter does nothing until the file is in';
-  if (asking) return 'Enter does nothing until the switch to List is answered';
-  return focused === 'text' ? 'Enter starts a new line' : 'Enter saves the text';
-}
-
-function outcomeText(outcome: Outcome): string {
-  switch (outcome.kind) {
-    case 'saved':
-      return 'Saved';
-    case 'errors':
-      return 'Not saved';
-    case 'changed':
-      return 'Not saved: the stored document changed after this text was loaded, in another view or window. Your text is kept as you typed it.';
-    case 'merged':
-      return "The stored document's change is in your text. It is not stored until you save.";
-    case 'failed':
-      return `Not saved: your text is kept as you typed it. Chrome said: ${outcome.message}`;
-    case 'unread':
-      return `The document could not be read. Chrome said: ${outcome.message}`;
-  }
-}
-
-/**
- * Puts the caret at offset `at` of the text area's text, a line's start, with that line in the text area's
- * visible box; with `focus`, the text area takes the focus first and is scrolled whole into view. Its lines
- * do not wrap, so the line's top is its row times the line height.
- */
-function placeCaret(area: HTMLTextAreaElement, at: number, focus: boolean) {
-  if (focus) {
-    area.focus();
-    area.scrollIntoView({ block: 'nearest' });
-  }
-  area.setSelectionRange(at, at);
-  const style = getComputedStyle(area);
-  const lineHeight = parseFloat(style.lineHeight);
-  let row = 0;
-  for (let next = area.value.indexOf('\n'); next !== -1 && next < at; next = area.value.indexOf('\n', next + 1)) row++;
-  const top = parseFloat(style.paddingTop) + row * lineHeight;
-  if (top < area.scrollTop || top + lineHeight > area.scrollTop + area.clientHeight) area.scrollTop = Math.max(0, top - (area.clientHeight - lineHeight) / 2);
-  area.scrollLeft = 0;
 }

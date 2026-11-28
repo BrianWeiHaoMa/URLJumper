@@ -32,6 +32,17 @@ describe('changes on one side', () => {
     expect(settled('', 'd  https://d/', 's  https://s/\n')).toBe('s  https://s/\nd  https://d/');
     expect(settled('', 'd  https://d/\n', 's  https://s/\n')).toBe('s  https://s/\nd  https://d/\n');
   });
+
+  test('an empty base: identical additions differing only by a trailing newline settle to one copy without duplicating', () => {
+    expect(settled('', 'x  https://x/', 'x  https://x/\n')).toBe('x  https://x/');
+    expect(settled('', 'x  https://x/\n', 'x  https://x/')).toBe('x  https://x/');
+    expect(documentErrors(settled('', 'x  https://x/', 'x  https://x/\n'))).toEqual([]);
+    expect(settled('', 'a  https://a/\nb  https://b/', 'a  https://a/\n')).toBe('a  https://a/\nb  https://b/');
+    expect(settled('', 'x  https://x/', '\n')).toBe('\nx  https://x/');
+    expect(settled('', 'mine  https://mine/\n\n', 'saved  https://saved/')).toBe('saved  https://saved/\nmine  https://mine/\n\n');
+    const colliding = mergeTexts('', 'a  https://d/', 'a  https://s/\n');
+    expect(versionsOf(colliding)).toEqual([[['a  https://s/'], ['a  https://d/']]]);
+  });
 });
 
 describe('insertions at one gap', () => {
@@ -358,6 +369,14 @@ describe('a mapping line both sides removed, which one side moved or re-added, i
   test('moved or deleted by one side alone: as before, nothing offered', () => {
     expect(settled(BASE.join('\r\n'), MOVED_DOWN.join('\n'), BASE.join('\r\n'))).toBe(MOVED_DOWN.join('\n'));
     expect(settled(BASE.join('\r\n'), DELETED.join('\n'), BASE.join('\r\n'))).toBe(DELETED.join('\n'));
+  });
+
+  test('removing an unreadable duplicate base line on both sides while one side edits the valid mapping merges cleanly', () => {
+    const base = 'a  https://a/\nb  https://b/\na  https://dup/\n';
+    const stored = 'a  https://a/\nb  https://b/\n';
+    const submitted = 'a  https://a-updated/\nb  https://b/\n';
+    expect(settled(base, submitted, stored)).toBe('a  https://a-updated/\nb  https://b/\n');
+    expect(settled(base, stored, submitted)).toBe('a  https://a-updated/\nb  https://b/\n');
   });
 });
 

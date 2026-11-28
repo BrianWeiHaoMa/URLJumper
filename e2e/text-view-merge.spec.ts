@@ -357,7 +357,7 @@ test('a merged text whose lines repeat a name lists the repeat by its line at th
   await view.bringIn.click();
   await expect(view.area).toHaveValue(`${stored}x  https://draft-x/\n`);
   await view.save.click();
-  await expect(view.status).toHaveText('Not saved');
+  await expect(view.status).toHaveText('Not saved: 1 error');
   await expect(view.errors).toHaveText(['Line 4: expected a name of its own, but line 1 has this name']);
   expect(await storedDocument(extension)).toBe(stored);
 });

@@ -73,6 +73,8 @@ test('selected search and SectionChoice rows draw a 3px accent bar; hover, selec
   await secondPencil.hover();
   await expect(second).toHaveClass(/pencil-hovered/);
   await popup.getByRole('combobox').fill('zzzzz-no-match');
+  // Move the pointer off the unmounted pencil's coordinates so Chromium's hit-test does not re-hover it on remount.
+  await popup.mouse.move(0, 0);
   await popup.getByRole('combobox').fill('a');
   await expect(popup.getByRole('option').nth(1)).not.toHaveClass(/pencil-hovered/);
 

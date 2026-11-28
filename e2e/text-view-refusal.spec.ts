@@ -396,6 +396,6 @@ test('a Save that lists errors keeps the text and its errors when another page c
   expect(await extension.sendRequest(INSERT)).toMatchObject({ kind: 'applied' });
   await heard;
   await expect(view.area).toHaveValue(stored);
-  await expect(view.status).toHaveText('Not saved');
+  await expect(view.status).toHaveText('Not saved: 1 error');
   await expect(view.errors).toHaveText(['Line 2: expected a name and a URL']);
 });

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { splitLines, textAreaLineStart } from './lines';
+import { splitLines, textAreaCaretPosition, textAreaLineRange, textAreaLineStart } from './lines';
 
 const rejoin = (document: string) => splitLines(document).map(({ text, ending }) => text + ending).join('');
 
@@ -63,4 +63,23 @@ test('before the first line is the start; past the last line is the last line\'s
   expect(textAreaLineStart('a\nb\nc', 999)).toBe(4);
   expect(textAreaLineStart('a\nb\n', 999)).toBe(4);
   expect(textAreaLineStart('', 5)).toBe(0);
+});
+
+test('textAreaLineRange selects exact [start, end] without the trailing line break', () => {
+  expect(textAreaLineRange('a  https://a/\r\nbb  https://b/\r\ncc', 1)).toEqual({ start: 0, end: 13 });
+  expect(textAreaLineRange('a  https://a/\r\nbb  https://b/\r\ncc', 2)).toEqual({ start: 14, end: 28 });
+  expect(textAreaLineRange('a  https://a/\r\nbb  https://b/\r\ncc', 3)).toEqual({ start: 29, end: 31 });
+  expect(textAreaLineRange('a\nb\n', 3)).toEqual({ start: 4, end: 4 });
+  expect(textAreaLineRange('a\nb\nc', 0)).toEqual({ start: 0, end: 1 });
+  expect(textAreaLineRange('a\nb\nc', 999)).toEqual({ start: 4, end: 5 });
+});
+
+test('textAreaCaretPosition gives 1-based line and column clamped to the text', () => {
+  expect(textAreaCaretPosition('', 0)).toEqual({ line: 1, column: 1 });
+  expect(textAreaCaretPosition('abc\ndef', 0)).toEqual({ line: 1, column: 1 });
+  expect(textAreaCaretPosition('abc\ndef', 3)).toEqual({ line: 1, column: 4 });
+  expect(textAreaCaretPosition('abc\ndef', 4)).toEqual({ line: 2, column: 1 });
+  expect(textAreaCaretPosition('abc\ndef', 6)).toEqual({ line: 2, column: 3 });
+  expect(textAreaCaretPosition('abc\ndef', -5)).toEqual({ line: 1, column: 1 });
+  expect(textAreaCaretPosition('abc\ndef', 999)).toEqual({ line: 2, column: 4 });
 });

@@ -15,8 +15,9 @@
   flex: 1 0 auto;
 }
 
-/* Import's or Export's alert, above the view and inset as its parts are. */
-.settings-alert.text-view-file-alert {
+/* Import's or Export's alert or status, above the view and inset as its parts are. */
+.settings-alert.text-view-file-alert,
+.settings-status.text-view-file-status {
   margin: 4px 6px 0;
 }
 
@@ -47,6 +48,39 @@
 
 .text-view-area:focus {
   outline-offset: 0;
+}
+
+.text-view-area[aria-invalid="true"] {
+  border-color: var(--line-alert);
+}
+
+.text-view-caret {
+  margin-left: auto;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.text-view-dirty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.text-view-dirty-label {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.text-view-discard {
+  padding: 2px 10px;
+  font-size: 12px;
+  line-height: 18px;
 }
 
 .text-view-status:empty {

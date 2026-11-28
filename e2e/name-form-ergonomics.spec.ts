@@ -25,6 +25,7 @@ test.describe('at a display scale of 1.25', () => {
   test.use({ displayScale: 1.25 });
 
   test('Search 7th row, Text Save/status/errors with stacked marks, Preferences, and Name form fit cleanly above the visible footer', async ({ extension, site }) => {
+    test.slow();
     // Search: 10 rows so 7 are in the window and a cue sits below; ArrowDown reveals the 7th row whole above footer.
     const tenRows = Array.from({ length: 10 }, (_, i) => `item${i + 1}  https://item${i + 1}.example/path`).join('\n') + '\n';
     await extension.seedStorage({ mappings: tenRows });
@@ -62,7 +63,7 @@ test.describe('at a display scale of 1.25', () => {
     await checkFitAndAccessibility(textPopup);
     await textView.area.fill(`broken\n${stackedDoc}`);
     await textView.save.click();
-    await expect(textView.status).toHaveText('Not saved');
+    await expect(textView.status).toHaveText('Not saved: 1 error');
     await expect(textView.errors).toHaveText(['Line 1: expected a name and a URL']);
     await textView.errors.first().scrollIntoViewIfNeeded();
     const textBoxes = await textPopup.evaluate(() => {

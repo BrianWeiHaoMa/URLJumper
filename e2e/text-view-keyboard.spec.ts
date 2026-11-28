@@ -49,18 +49,21 @@ test('in the popup, the keyboard alone reaches the Text view and each of its con
   await expect(view.save).toBeFocused();
   await expect(footer(popup)).toHaveText('Enter saves the text');
   await popup.keyboard.press('Enter');
-  await expect(view.status).toHaveText('Not saved');
+  await expect(view.status).toHaveText('Not saved: 1 error');
   await expect(view.errors).toHaveText(['Line 3: expected a name and a URL']);
   await expect(view.save).toBeFocused();
   await popup.keyboard.press('Tab');
   await expect(view.copyTabUrl).toBeFocused();
   await expect(footer(popup)).toHaveText("Enter copies the tab's address");
   await popup.keyboard.press('Tab');
+  await expect(view.discardChanges).toBeFocused();
+  await expect(footer(popup)).toHaveText('Enter discards unsaved changes');
+  await popup.keyboard.press('Tab');
   await expect(view.errors.first()).toBeFocused();
   await expect(footer(popup)).toHaveText('Enter moves the caret to line 3');
   await checkFitAndAccessibility(popup);
   await popup.keyboard.press('Enter');
-  expect(await caret(view.area)).toEqual({ focused: true, line: 3, atLineStart: true, inView: true });
+  expect(await caret(view.area)).toEqual({ focused: true, line: 3, wholeLine: true, inView: true });
   await expect(footer(popup)).toHaveText('Enter starts a new line');
   await expect(view.area).toHaveValue(`${DOC}just-a-name`);
   expect(await focusOnNothing(popup)).toBe(false);
@@ -91,7 +94,7 @@ test('a list of errors longer than the popup scrolls its view; activating the la
   await expect(view.errors.last()).toBeInViewport({ ratio: 1 });
   await expect(footer(popup)).toHaveText('Enter moves the caret to line 14');
   await popup.keyboard.press('Enter');
-  expect(await caret(view.area)).toEqual({ focused: true, line: 14, atLineStart: true, inView: true });
+  expect(await caret(view.area)).toEqual({ focused: true, line: 14, wholeLine: true, inView: true });
   await expect(view.area).toBeInViewport({ ratio: 1 });
   await expect(view.area).toHaveValue(draft);
   await checkFit(popup);
@@ -99,7 +102,7 @@ test('a list of errors longer than the popup scrolls its view; activating the la
   // the accessibility pass runs on this state with the view back at its top, as above.
   await popup.locator('.view').evaluate((scroller) => (scroller.scrollTop = 0));
   await checkFitAndAccessibility(popup);
-  expect(await caret(view.area)).toEqual({ focused: true, line: 14, atLineStart: true, inView: true });
+  expect(await caret(view.area)).toEqual({ focused: true, line: 14, wholeLine: true, inView: true });
 });
 
 test('on the options page, the keyboard alone reaches the Text view, the text area, Save, and each error, and the focus is never left on nothing', async ({ extension }) => {
@@ -134,10 +137,12 @@ test('on the options page, the keyboard alone reaches the Text view, the text ar
   await expect(view.copyTabUrl).toHaveCount(0);
   for (const [index, line] of [[0, 3], [1, 4]] as const) {
     await view.save.focus();
+    await page.keyboard.press('Tab');
+    await expect(view.discardChanges).toBeFocused();
     for (let i = 0; i <= index; i++) await page.keyboard.press('Tab');
     await expect(view.errors.nth(index)).toBeFocused();
     await page.keyboard.press('Enter');
-    expect(await caret(view.area)).toEqual({ focused: true, line, atLineStart: true, inView: true });
+    expect(await caret(view.area)).toEqual({ focused: true, line, wholeLine: true, inView: true });
   }
   expect(await focusOnNothing(page)).toBe(false);
   await checkAccessibilityInBothSchemes(page);

@@ -111,7 +111,7 @@ for (const host of SETTINGS_HOSTS) {
     await typeAtEnd(view, 'just-a-name');
     await nav(page, 'List').click();
     await view.saveAndSwitch.click();
-    await expect(view.status).toHaveText('Not saved');
+    await expect(view.status).toHaveText('Not saved: 1 error');
     await expect(view.errors).toHaveText(['Line 4: expected a name and a URL']);
     await expect(view.switchQuestion).toHaveCount(0);
     await expect(nav(page, 'Text')).toHaveAttribute('aria-current', 'page');

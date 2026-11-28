@@ -24,7 +24,7 @@
 // re-add can come before the removal; then each line one side alone inserted that carries such a name, in a change only that
 // side made or among the lines both inserted at one gap, is offered as a conflict of its own between that line
 // and no line, the lines around it settled as before. A line both sides inserted carries no such conflict.
-import { comparableLineName } from './grammar';
+import { comparableLineName, comparableName, readDocument, type ReadLine } from './grammar';
 import { lineChanges, type LineChange } from './line-diff';
 import { splitLines } from './lines';
 
@@ -57,9 +57,23 @@ interface Region {
  * and conflicts in document order, consecutive settled lines in one part.
  */
 export function mergeTexts(base: string, submitted: string, stored: string): MergePart[] {
-  const baseLines = contents(base);
-  const regions = regionsOf(baseLines, contents(stored), contents(submitted));
-  const removed = removedByBoth(baseLines, regions);
+  // An empty base splits as `['']`, so a side ending with a break matches that empty line as an insertion
+  // while a side without a break replaces it; when both sides wrote non-empty text, strip each side's single
+  // trailing line break against an empty base array so identical additions settle once and colliding names conflict.
+  let baseLines = contents(base);
+  let storedLines = contents(stored);
+  let submittedLines = contents(submitted);
+  let trailingBreak = false;
+  if (base === '' && stored !== '' && submitted !== '') {
+    const storedEndsBreak = storedLines.length > 1 && storedLines[storedLines.length - 1] === '';
+    const submittedEndsBreak = submittedLines.length > 1 && submittedLines[submittedLines.length - 1] === '';
+    baseLines = [];
+    storedLines = storedEndsBreak ? storedLines.slice(0, -1) : storedLines;
+    submittedLines = submittedEndsBreak ? submittedLines.slice(0, -1) : submittedLines;
+    trailingBreak = (storedEndsBreak && submittedEndsBreak) || (submittedEndsBreak && submittedLines[submittedLines.length - 1] === '');
+  }
+  const regions = regionsOf(baseLines, storedLines, submittedLines);
+  const removed = removedByBoth(base, regions);
 
   const parts: MergePart[] = [];
   const settle = (lines: readonly string[], from = 0, to = lines.length) => {
@@ -96,6 +110,7 @@ export function mergeTexts(base: string, submitted: string, stored: string): Mer
     else parts.push({ kind: 'conflict', ...versions });
   }
   settle(baseLines, baseAt);
+  if (trailingBreak) settle(['']);
   return parts;
 }
 
@@ -138,19 +153,23 @@ function regionsOf(baseLines: readonly string[], storedLines: readonly string[],
 }
 
 /**
- * The names, as F4 compares them, of the mapping lines both sides removed: the base lines that a change of each
- * side replaces, rewritten in place by one side or not.
+ * The names, as F4 compares them, of the valid mapping lines both sides removed: the base lines that a change
+ * of each side replaces, rewritten in place by one side or not. Unreadable base lines (such as a repeated-name
+ * duplicate) are not mappings and never seed this set.
  */
-function removedByBoth(baseLines: readonly string[], regions: readonly Region[]): Set<string> {
+function removedByBoth(base: string, regions: readonly Region[]): Set<string> {
   const removed = new Set<string>();
+  let baseRead: ReadLine[] | undefined;
   for (const { start, end, changes, versions } of regions) {
     if (versions === undefined || start === end) continue;
+    baseRead ??= readDocument(base).lines;
     // How many of the region's changes replace each of its base lines: a side's own changes never overlap.
     const replacing = new Int32Array(end - start);
     for (const change of changes) for (let at = change.start; at < change.end; at++) replacing[at - start]!++;
     for (let at = start; at < end; at++) {
-      const name = replacing[at - start] === 2 ? comparableLineName(baseLines[at]!) : null;
-      if (name !== null) removed.add(name);
+      if (replacing[at - start] !== 2) continue;
+      const line = baseRead[at];
+      if (line?.kind === 'mapping') removed.add(comparableName(line.mapping.name));
     }
   }
   return removed;

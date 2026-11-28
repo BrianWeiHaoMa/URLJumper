@@ -305,7 +305,7 @@ test('on the options page opened on a line, the offer has the focus; answered, t
     await expect(view.resume).toBeFocused();
     await view[answer].click();
     await expect(view.area).toHaveValue(answer === 'resume' ? draft.text : DOC);
-    expect(await caret(view.area), answer).toMatchObject({ focused: true, line: 2, atLineStart: true });
+    expect(await caret(view.area), answer).toMatchObject({ focused: true, line: 2, wholeLine: true });
     await view.page.close();
   }
 });

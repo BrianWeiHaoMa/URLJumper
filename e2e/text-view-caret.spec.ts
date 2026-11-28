@@ -8,8 +8,13 @@ import { caret, checkAccessibilityInBothSchemes, checkFitAndAccessibility, expec
 const crlf = 'a  https://a/\r\nb  https://b/\r\nc  https://c/\r\n';
 
 async function expectCaret(view: TextView, line: number, offset: number) {
-  await expect.poll(() => caret(view.area)).toEqual({ focused: true, line, atLineStart: true, inView: true });
-  expect(await view.area.evaluate((area: HTMLTextAreaElement) => area.selectionStart)).toBe(offset);
+  await expect.poll(() => caret(view.area)).toEqual({ focused: true, line, wholeLine: true, inView: true });
+  const range = await view.area.evaluate((area: HTMLTextAreaElement) => {
+    const nextBreak = area.value.indexOf('\n', area.selectionStart);
+    return { start: area.selectionStart, end: area.selectionEnd, expectedEnd: nextBreak === -1 ? area.value.length : nextBreak };
+  });
+  expect(range.start).toBe(offset);
+  expect(range.end).toBe(range.expectedEnd);
 }
 
 async function tabToSaveAndBack(page: Page, view: TextView, line: number, offset: number) {
@@ -49,7 +54,7 @@ for (const host of ['popup', 'options page'] as const) {
     await expect(view.area).toHaveValue(stored.replaceAll('\r\n', '\n'));
     await check();
     await view.save.click();
-    await expect(view.status).toHaveText('Not saved');
+    await expect(view.status).toHaveText('Not saved: 1 error');
     await expect(view.errors).toHaveText(['Line 3: expected a name and a URL']);
     await check();
     for (const activation of ['Enter', 'click'] as const) {

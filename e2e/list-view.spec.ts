@@ -136,7 +136,7 @@ for (const host of SETTINGS_HOSTS) {
         await page.keyboard.press('Enter');
       } else await view.fixInText.click();
       await expect(text.area).toHaveValue(DOC);
-      await expect.poll(() => caret(text.area), { message: activation }).toEqual({ focused: true, line: 6, atLineStart: true, inView: true });
+      await expect.poll(() => caret(text.area), { message: activation }).toEqual({ focused: true, line: 6, wholeLine: true, inView: true });
       await expect(nav(page, 'Text')).toHaveAttribute('aria-current', 'page');
       await expect(nav(page, 'List')).not.toHaveAttribute('aria-current', 'page');
       await check();
@@ -159,7 +159,7 @@ for (const host of SETTINGS_HOSTS) {
       await expect(text.resume).toBeFocused();
       await text[answer].click();
       await expect(text.area).toHaveValue(answer === 'resume' ? draft.text : DOC);
-      await expect.poll(() => caret(text.area), { message: answer }).toEqual({ focused: true, line: 6, atLineStart: true, inView: true });
+      await expect.poll(() => caret(text.area), { message: answer }).toEqual({ focused: true, line: 6, wholeLine: true, inView: true });
       await page.close();
     }
   });

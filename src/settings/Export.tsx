@@ -4,7 +4,7 @@
 // text that passed through a text area, which turns CRLF into LF (S14); the Blob of that string is its UTF-8,
 // with no byte-order mark added. An absent document exports as an empty file. Why nothing was exported shows
 // in the view, where it stands.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { chromeMessage } from '../requests';
 import { readMappings } from '../stored-document';
@@ -17,16 +17,26 @@ export const EXPORT_FILE_NAME = 'URLJumperMappings.txt';
 interface ExportProps {
   /** The host's place for the view's controls in its header; none until it is drawn, and the control with it. */
   header: HTMLElement | null | undefined;
+  /** Reports whether the editor holds unsaved changes against the stored document text just exported. */
+  hasUnsavedEdits?: (storedText: string) => boolean;
+  /** Whether the editor currently holds unsaved changes; clears the dirty-export notice once clean. */
+  dirty?: boolean;
   onFocusChange(focused: boolean): void;
 }
 
-export function Export({ header, onFocusChange }: ExportProps) {
+export function Export({ header, hasUnsavedEdits, dirty, onFocusChange }: ExportProps) {
   const [message, setMessage] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   // The last download's address, kept until the next one: Chrome reads it after the click has returned.
   const lastUrl = useRef<string | null>(null);
 
+  useEffect(() => {
+    if (!dirty) setNotice(null);
+  }, [dirty]);
+
   const exportDocument = async () => {
     setMessage(null);
+    setNotice(null);
     let text: string;
     try {
       const { mappings } = await chrome.storage.local.get('mappings');
@@ -41,6 +51,7 @@ export function Export({ header, onFocusChange }: ExportProps) {
     anchor.href = lastUrl.current;
     anchor.download = EXPORT_FILE_NAME;
     anchor.click();
+    if (hasUnsavedEdits?.(text)) setNotice('Exported saved mappings (unsaved edits not included)');
   };
 
   return (
@@ -66,6 +77,11 @@ export function Export({ header, onFocusChange }: ExportProps) {
       {message !== null && (
         <p className="settings-alert text-view-file-alert" role="alert">
           {message}
+        </p>
+      )}
+      {notice !== null && (
+        <p className="settings-status text-view-file-status" role="status">
+          {notice}
         </p>
       )}
     </>

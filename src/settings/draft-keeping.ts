@@ -37,6 +37,9 @@ export function discardDraft(name: DraftName): Promise<DraftDiscardReply> {
   return inTurn(() => send({ kind: 'draft-discard', ...name }));
 }
 
+/** Outcome of discarding this keeper's own draft across every held `{ view, number }` name. */
+export type DiscardOwnResult = { kind: 'discarded' } | { kind: 'stale' } | { kind: 'storage-failed'; message: string };
+
 export interface DraftKeeping {
   /**
    * The user made the text area hold `text`, typed against `base`, at `madeAt`, now unless given: kept as the
@@ -79,6 +82,13 @@ export interface DraftKeeping {
    * to keep.
    */
   keepNow(): Promise<boolean>;
+  /**
+   * Discards this view's own unsaved draft: pins the current edit, cancels pending coalesced sends, awaits
+   * conditional `draft-discard` across every `{ view, number }` name this keeper holds (leaving any foreign
+   * draft untouched), and reports `storage-failed` if Chrome refuses or `stale` if a newer edit arrived while
+   * discarding.
+   */
+  discardOwnDraft(): Promise<DiscardOwnResult>;
   /**
    * `draft` was removed while it held `removed`, just after the stored document was written as `written` (the
    * worker removes a draft whose text it has just stored in the same operation), or undefined when this view
@@ -226,6 +236,37 @@ export function keepDraft(notKept: (message: string | null) => void, readAgain: 
         unsent = null;
         current = { ...edit, time: Math.max(act, edit.time) };
         return (await sendSet(current)) !== false;
+      });
+    },
+    discardOwnDraft() {
+      const pinnedEdits = edits;
+      clearTimeout(timer);
+      timer = undefined;
+      const droppedUnsent = unsent;
+      unsent = null;
+      return inTurn(async (): Promise<DiscardOwnResult> => {
+        if (edits !== pinnedEdits) return { kind: 'stale' };
+        const names = held.slice();
+        for (const name of names) {
+          const reply = await send({ kind: 'draft-discard', ...name });
+          if (reply.kind === 'storage-failed') {
+            if (edits !== pinnedEdits) return { kind: 'stale' };
+            if (droppedUnsent !== null && unsent === null) keep(droppedUnsent);
+            return { kind: 'storage-failed', message: reply.message };
+          }
+          held = held.filter((item) => !(item.view === name.view && item.number === name.number));
+          if (edits !== pinnedEdits) return { kind: 'stale' };
+        }
+        clearTimeout(timer);
+        timer = undefined;
+        unsent = null;
+        lettings++;
+        held = [];
+        current = undefined;
+        currentName = undefined;
+        ownRemoved = true;
+        notKept(null);
+        return { kind: 'discarded' };
       });
     },
     draftRemoved(removed, written) {

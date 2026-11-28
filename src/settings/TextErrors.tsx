@@ -4,8 +4,8 @@ import type { DocumentError } from '../document/grammar';
 
 interface TextErrorsProps {
   errors: readonly DocumentError[];
-  /** Moves the caret to `line`. */
-  onShow(line: number): void;
+  /** Selects `line` in the text area, passing the error's list index for synchronous revalidation. */
+  onShow(line: number, index: number): void;
   /** Called with the line of the error that gains the focus, and with null as it loses it. */
   onFocusLine(line: number | null): void;
 }
@@ -13,9 +13,9 @@ interface TextErrorsProps {
 export function TextErrors({ errors, onShow, onFocusLine }: TextErrorsProps) {
   return (
     <ul className="text-errors" aria-label="Errors">
-      {errors.map((error) => (
+      {errors.map((error, index) => (
         <li key={error.line}>
-          <button type="button" className="text-error" onClick={() => onShow(error.line)} onFocus={() => onFocusLine(error.line)} onBlur={() => onFocusLine(null)}>
+          <button type="button" className="text-error" onClick={() => onShow(error.line, index)} onFocus={() => onFocusLine(error.line)} onBlur={() => onFocusLine(null)}>
             {errorText(error)}
           </button>
         </li>
