@@ -4,15 +4,24 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { lineTextAt } from '../document/lines';
 import { documentHolds, isDraft, isNamed, type Draft } from '../draft';
 import type { StorageFailure } from '../error-messages';
+import { chromeMessage } from '../requests';
 import { readMappings } from '../stored-document';
 import { draftRequestsAnswered, type DraftKeeping } from './draft-keeping';
 import type { UnkeptExitReason } from './ExitQuestion';
 import type { DraftTransferRequest } from './session-draft';
 import type { CaretLineRequest, SettingsExitHooks, SettingsView, SwitchGuard } from './settings-view';
 import { activeEditorLine, isCleanEditorText, scrollEditorToLine, selectEditorLine } from './text-editor';
-
-export type PendingSwitch = { proceed: () => void; decline?: () => void };
-export type PendingUnkeptExit = { reason: UnkeptExitReason; proceed: () => void; decline?: () => void };
+import {
+  activePrompt,
+  closePrompt,
+  EMPTY_PROMPTS,
+  findPrompt,
+  hasPrompt,
+  openPrompt,
+  updateTransferConflict,
+  type PendingSwitch,
+  type TextPromptStack,
+} from './text-prompts';
 
 /** Registers a native `beforeunload` warning on `OptionsPage` only while Chrome failed to keep an edit (E4, G19). */
 export function useBeforeUnloadGuard(enabled: boolean): void {
@@ -28,7 +37,6 @@ export function useBeforeUnloadGuard(enabled: boolean): void {
 }
 
 interface TextViewHandoffsOptions {
-  root: RefObject<HTMLDivElement | null>;
   saveButton: RefObject<HTMLButtonElement | null>;
   caretLine: CaretLineRequest | undefined;
   appliedCaretId: RefObject<number>;
@@ -44,13 +52,16 @@ interface TextViewHandoffsOptions {
   notKeptNow: RefObject<StorageFailure | null>;
   everLoaded: RefObject<boolean>;
   mounted: RefObject<boolean>;
+  promptsNow: RefObject<TextPromptStack>;
+  updatePrompts(next: (prev: TextPromptStack) => TextPromptStack): TextPromptStack;
   hasKeptOffer(): boolean;
   fileWaitsForView(): boolean;
-  hasOtherBlockingQuestion(): boolean;
+  isBusyForTransfer(): boolean;
   canSaveNow(): boolean;
   onSave(): Promise<boolean>;
   onForeignDraft(draft: Draft): void;
   onAdoptTransfer(draft: Draft): void;
+  onSyncStoredBehind(): void;
   syncCaret(): void;
   syncGutterScroll(): void;
 }
@@ -58,10 +69,9 @@ interface TextViewHandoffsOptions {
 /**
  * Coordinates popup exit hooks (`beforeOpenInTab`, `beforeBack`, `beforeClose`), view-switch guards
  * (`SwitchQuestion` and `UnkeptExitQuestion`), live `caretLine` requests, and incoming *Open in tab*
- * `transferDraft` handoffs on a mounted `TextView`.
+ * `transferDraft` handoffs on a mounted `TextView`, storing all prompt states in the shared prompt stack.
  */
 export function useTextViewHandoffs({
-  root,
   saveButton,
   caretLine,
   appliedCaretId,
@@ -77,30 +87,29 @@ export function useTextViewHandoffs({
   notKeptNow,
   everLoaded,
   mounted,
+  promptsNow,
+  updatePrompts,
   hasKeptOffer,
   fileWaitsForView,
-  hasOtherBlockingQuestion,
+  isBusyForTransfer,
   canSaveNow,
   onSave,
   onForeignDraft,
   onAdoptTransfer,
+  onSyncStoredBehind,
   syncCaret,
   syncGutterScroll,
 }: TextViewHandoffsOptions) {
   const pendingCaret = useRef<CaretLineRequest | null>(caretLine !== undefined && caretLine.id !== appliedCaretId.current ? caretLine : null);
+  const pendingTransfer = useRef<DraftTransferRequest | null>(null);
+  const transferSeq = useRef(0);
+  const transferRecheckInFlight = useRef(false);
   const [restoredDraft, setRestoredDraft] = useState(false);
-  const [asking, setAsking] = useState(false);
-  const switching = useRef<PendingSwitch | null>(null);
   const keepingToSwitch = useRef(false);
   const switchWithFile = useRef<PendingSwitch | null>(null);
-  const [unkeptExit, setUnkeptExit] = useState<PendingUnkeptExit | null>(null);
-  const unkeptExitNow = useRef<PendingUnkeptExit | null>(null);
-  const [transferConflict, setTransferConflict] = useState<Draft | null>(null);
-  const transferConflictNow = useRef<Draft | null>(null);
   const exiting = useRef(false);
 
-  const hasBlockingQuestion = () =>
-    hasOtherBlockingQuestion() || switching.current !== null || unkeptExitNow.current !== null || transferConflictNow.current !== null;
+  const hasBlockingQuestion = () => isBusyForTransfer() || activePrompt(promptsNow.current) !== null;
 
   const clearSwitchWithFile = () => {
     const waitingSwitch = switchWithFile.current;
@@ -113,70 +122,54 @@ export function useTextViewHandoffs({
     if (pending === null) return;
     switchWithFile.current = null;
     if (!asks || keeping.current?.unsaved(stored.current) !== true) return pending.proceed();
-    switching.current = pending;
-    setAsking(true);
+    updatePrompts((stack) => openPrompt(stack, { kind: 'switch', pending }));
   };
 
   const saveAndSwitch = async () => {
-    const pending = switching.current;
+    const pending = findPrompt(promptsNow.current, 'switch')?.pending ?? null;
     if (pending === null || !canSaveNow()) return;
-    switching.current = null;
-    setAsking(false);
+    updatePrompts((stack) => closePrompt(stack, 'switch'));
     saveButton.current?.focus();
     if ((await onSave()) && mounted.current) pending.proceed();
     else pending.decline?.();
   };
 
   const keepAndSwitch = async () => {
-    const pending = switching.current;
+    const pending = findPrompt(promptsNow.current, 'switch')?.pending ?? null;
     if (pending === null || keepingToSwitch.current) return;
     keepingToSwitch.current = true;
     const kept = (await keeping.current?.keepNow()) ?? true;
     keepingToSwitch.current = false;
-    if (!mounted.current || switching.current !== pending) return;
-    switching.current = null;
+    if (!mounted.current || findPrompt(promptsNow.current, 'switch')?.pending !== pending) return;
+    const after = updatePrompts((stack) => closePrompt(stack, 'switch'));
     if (kept) return pending.proceed();
-    setAsking(false);
     pending.decline?.();
-    textArea.current?.focus();
+    if (activePrompt(after) === null) textArea.current?.focus();
   };
 
   const stay = () => {
-    const pending = switching.current;
-    switching.current = null;
-    setAsking(false);
+    const pending = findPrompt(promptsNow.current, 'switch')?.pending ?? null;
+    const after = updatePrompts((stack) => closePrompt(stack, 'switch'));
     pending?.decline?.();
-    const remaining = root.current?.querySelector<HTMLElement>('.draft-offer button, .merge-offer button');
-    if (remaining !== null && remaining !== undefined) remaining.focus();
-    else if (textArea.current !== null && !applyPendingCaret(textArea.current)) textArea.current.focus();
+    if (activePrompt(after) === null && textArea.current !== null && !applyPendingCaret(textArea.current)) {
+      textArea.current.focus();
+    }
   };
 
   const switchUnasked = () => {
     if (!mounted.current) return;
-    const pending = switching.current;
+    const pending = findPrompt(promptsNow.current, 'switch')?.pending ?? null;
     if (pending === null || keeping.current?.unsaved(stored.current) === true) return;
-    switching.current = null;
-    setAsking(false);
+    updatePrompts((stack) => closePrompt(stack, 'switch'));
     pending.proceed();
   };
 
-  useEffect(
-    () => () => {
-      switching.current = null;
-    },
-    [],
-  );
-
   const openUnkeptExit = (reason: UnkeptExitReason, proceed: () => void, decline?: () => void) => {
-    if (switching.current !== null) {
-      switching.current.decline?.();
-      switching.current = null;
-      setAsking(false);
-    }
-    unkeptExitNow.current?.decline?.();
-    const next: PendingUnkeptExit = { reason, proceed, decline };
-    unkeptExitNow.current = next;
-    setUnkeptExit(next);
+    const existingSwitch = findPrompt(promptsNow.current, 'switch')?.pending;
+    if (existingSwitch !== undefined) existingSwitch.decline?.();
+    const existingUnkept = findPrompt(promptsNow.current, 'unkept-exit')?.pending;
+    if (existingUnkept !== undefined) existingUnkept.decline?.();
+    updatePrompts((stack) => openPrompt(closePrompt(stack, 'switch'), { kind: 'unkept-exit', pending: { reason, proceed, decline } }));
   };
 
   const capturePendingCaretSource = (storedText: string) => {
@@ -216,50 +209,124 @@ export function useTextViewHandoffs({
   };
 
   const stayFromUnkeptExit = () => {
-    const pending = unkeptExitNow.current;
-    unkeptExitNow.current = null;
-    setUnkeptExit(null);
+    const pending = findPrompt(promptsNow.current, 'unkept-exit')?.pending ?? null;
+    const after = updatePrompts((stack) => closePrompt(stack, 'unkept-exit'));
     pending?.decline?.();
-    const remaining = root.current?.querySelector<HTMLElement>('.draft-offer button, .merge-offer button');
-    if (remaining !== null && remaining !== undefined) remaining.focus();
-    else textArea.current?.focus();
+    if (activePrompt(after) === null) textArea.current?.focus();
   };
 
   const leaveUnkeptExit = () => {
-    const pending = unkeptExitNow.current;
-    unkeptExitNow.current = null;
-    setUnkeptExit(null);
+    const pending = findPrompt(promptsNow.current, 'unkept-exit')?.pending ?? null;
+    updatePrompts((stack) => closePrompt(stack, 'unkept-exit'));
     pending?.proceed();
   };
 
   const keepTabText = () => {
-    transferConflictNow.current = null;
-    setTransferConflict(null);
+    if (transferRecheckInFlight.current) return;
+    const after = updatePrompts((stack) => closePrompt(stack, 'transfer-conflict'));
     clearPendingCaret();
-    textArea.current?.focus();
+    if (activePrompt(after) === null) textArea.current?.focus();
   };
 
   const replaceWithTransfer = () => {
-    const draft = transferConflictNow.current;
-    transferConflictNow.current = null;
-    setTransferConflict(null);
-    if (draft === null) return;
-    void chrome.storage.local.get(['mappings', 'draft']).then((items) => {
-      if (!mounted.current) return;
-      const storedText = readMappings(items.mappings);
-      const current = isDraft(items.draft) ? items.draft : undefined;
-      if (current !== undefined && !documentHolds(storedText, current.text) && isNamed(current, draft)) {
+    const conflict = findPrompt(promptsNow.current, 'transfer-conflict');
+    if (conflict === null || transferRecheckInFlight.current) return;
+    const draft = conflict.draft;
+    transferRecheckInFlight.current = true;
+    updatePrompts((stack) => updateTransferConflict(stack, { replacing: true, failure: null }));
+    void chrome.storage.local.get(['mappings', 'draft']).then(
+      (items) => {
+        transferRecheckInFlight.current = false;
+        if (!mounted.current) return;
+        const storedText = readMappings(items.mappings);
+        const current = isDraft(items.draft) ? items.draft : undefined;
         stored.current = storedText;
-        onAdoptTransfer(current);
-        return;
-      }
-      if (current !== undefined && !documentHolds(storedText, current.text)) {
-        stored.current = storedText;
-        onForeignDraft(current);
-        return;
-      }
-      textArea.current?.focus();
-    });
+        onSyncStoredBehind();
+        if (current !== undefined && !documentHolds(storedText, current.text) && isNamed(current, draft)) {
+          updatePrompts(() => EMPTY_PROMPTS);
+          onAdoptTransfer(current);
+          return;
+        }
+        if (current !== undefined && !documentHolds(storedText, current.text)) {
+          updatePrompts(() => EMPTY_PROMPTS);
+          onForeignDraft(current);
+          return;
+        }
+        const after = updatePrompts((stack) => closePrompt(stack, 'transfer-conflict'));
+        clearPendingCaret();
+        if (activePrompt(after) === null) textArea.current?.focus();
+      },
+      (error) => {
+        transferRecheckInFlight.current = false;
+        if (!mounted.current) return;
+        updatePrompts((stack) =>
+          updateTransferConflict(stack, {
+            replacing: false,
+            failure: { message: chromeMessage(error) },
+          }),
+        );
+      },
+    );
+  };
+
+  const evaluatePendingTransfer = () => {
+    const request = pendingTransfer.current;
+    const area = textArea.current;
+    if (request === null || area === null || !everLoaded.current || isBusyForTransfer() || transferRecheckInFlight.current) {
+      return;
+    }
+    const seq = ++transferSeq.current;
+    void draftRequestsAnswered()
+      .then(() => chrome.storage.local.get(['mappings', 'draft']))
+      .then(
+        (items) => {
+          if (!mounted.current || seq !== transferSeq.current) return;
+          if (isBusyForTransfer() || transferRecheckInFlight.current) return;
+          pendingTransfer.current = null;
+          const currentArea = textArea.current;
+          if (currentArea === null) return;
+          const storedText = readMappings(items.mappings);
+          const draft = isDraft(items.draft) ? items.draft : undefined;
+          stored.current = storedText;
+          onSyncStoredBehind();
+          if (draft !== undefined && !documentHolds(storedText, draft.text) && isNamed(draft, request.draft)) {
+            const stack = promptsNow.current;
+            const hasBlockingOwnPrompt =
+              hasPrompt(stack, 'merge') ||
+              hasPrompt(stack, 'import-own') ||
+              hasPrompt(stack, 'import-kept') ||
+              hasPrompt(stack, 'switch') ||
+              hasPrompt(stack, 'unkept-exit');
+            if (!hasBlockingOwnPrompt && (hasKeptOffer() || isCleanEditorText(currentArea, loadedText.current, keeping.current, storedText))) {
+              updatePrompts(() => EMPTY_PROMPTS);
+              onAdoptTransfer(draft);
+              return;
+            }
+            if (currentArea.value === draft.text && base.current === draft.base) {
+              keeping.current?.holds(draft);
+              if (activePrompt(promptsNow.current) === null) applyPendingCaret(currentArea);
+              return;
+            }
+            updatePrompts((prev) => openPrompt(prev, { kind: 'transfer-conflict', draft, replacing: false, failure: null }));
+            return;
+          }
+          if (
+            draft !== undefined &&
+            !documentHolds(storedText, draft.text) &&
+            !hasBlockingQuestion() &&
+            isCleanEditorText(currentArea, loadedText.current, keeping.current, storedText)
+          ) {
+            onForeignDraft(draft);
+            return;
+          }
+          if (!hasBlockingQuestion()) applyPendingCaret(currentArea);
+        },
+        () => {
+          if (!mounted.current || seq !== transferSeq.current) return;
+          pendingTransfer.current = null;
+          if (textArea.current !== null && !hasBlockingQuestion()) applyPendingCaret(textArea.current);
+        },
+      );
   };
 
   useEffect(() => {
@@ -272,56 +339,15 @@ export function useTextViewHandoffs({
     if (area === null || !everLoaded.current) return;
 
     if (hasNewTransfer) {
-      const request = transferDraft;
-      appliedTransferId.current = request.id;
-      let cancelled = false;
-      void draftRequestsAnswered()
-        .then(() => chrome.storage.local.get(['mappings', 'draft']))
-        .then(
-          (items) => {
-            if (cancelled || !mounted.current) return;
-            const currentArea = textArea.current;
-            if (currentArea === null) return;
-            const storedText = readMappings(items.mappings);
-            const draft = isDraft(items.draft) ? items.draft : undefined;
-            if (draft !== undefined && !documentHolds(storedText, draft.text) && isNamed(draft, request.draft)) {
-              stored.current = storedText;
-              if (hasOtherBlockingQuestion() && !hasKeptOffer()) return;
-              if (hasKeptOffer() || isCleanEditorText(currentArea, loadedText.current, keeping.current, storedText)) {
-                if (hasOtherBlockingQuestion()) return;
-                onAdoptTransfer(draft);
-                return;
-              }
-              if (currentArea.value === draft.text && base.current === draft.base) {
-                keeping.current?.holds(draft);
-                applyPendingCaret(currentArea);
-                return;
-              }
-              transferConflictNow.current = draft;
-              setTransferConflict(draft);
-              return;
-            }
-            if (
-              draft !== undefined &&
-              !documentHolds(storedText, draft.text) &&
-              !hasBlockingQuestion() &&
-              isCleanEditorText(currentArea, loadedText.current, keeping.current, storedText)
-            ) {
-              stored.current = storedText;
-              onForeignDraft(draft);
-              return;
-            }
-            if (!hasBlockingQuestion()) applyPendingCaret(currentArea);
-          },
-          () => {
-            if (!cancelled && mounted.current && textArea.current !== null && !hasBlockingQuestion()) {
-              applyPendingCaret(textArea.current);
-            }
-          },
-        );
-      return () => {
-        cancelled = true;
-      };
+      appliedTransferId.current = transferDraft.id;
+      pendingTransfer.current = transferDraft;
+      evaluatePendingTransfer();
+      return;
+    }
+
+    if (hasNewCaret && hasKeptOffer()) {
+      scrollPendingCaret(area);
+      return;
     }
 
     if (hasBlockingQuestion()) return;
@@ -360,7 +386,7 @@ export function useTextViewHandoffs({
     guardSwitch?.({
       mayAsk,
       switching: (to, proceed, decline) => {
-        if (exiting.current) return decline?.();
+        if (exiting.current || transferRecheckInFlight.current) return decline?.();
         if (to.id === 'list' && fileWaitsForView()) {
           switchWithFile.current?.decline?.();
           switchWithFile.current = { proceed, decline };
@@ -373,14 +399,11 @@ export function useTextViewHandoffs({
           if (!mounted.current) return;
           if (keeping.current?.unsaved(stored.current) !== true) return proceed();
           if (to.id === 'list') {
-            if (unkeptExitNow.current !== null) {
-              unkeptExitNow.current.decline?.();
-              unkeptExitNow.current = null;
-              setUnkeptExit(null);
-            }
-            switching.current?.decline?.();
-            switching.current = { proceed, decline };
-            setAsking(true);
+            const existingUnkept = findPrompt(promptsNow.current, 'unkept-exit')?.pending;
+            if (existingUnkept !== undefined) existingUnkept.decline?.();
+            const existingSwitch = findPrompt(promptsNow.current, 'switch')?.pending;
+            if (existingSwitch !== undefined) existingSwitch.decline?.();
+            updatePrompts((stack) => openPrompt(closePrompt(stack, 'unkept-exit'), { kind: 'switch', pending: { proceed, decline } }));
             return;
           }
           if (notKeptNow.current !== null) {
@@ -442,13 +465,8 @@ export function useTextViewHandoffs({
   return {
     restoredDraft,
     setRestoredDraft,
-    asking,
-    switching,
     keepingToSwitch,
-    unkeptExit,
-    unkeptExitNow,
-    transferConflict,
-    transferConflictNow,
+    transferRecheckInFlight,
     exiting,
     clearSwitchWithFile,
     settleSwitchWithFile,
@@ -460,6 +478,7 @@ export function useTextViewHandoffs({
     leaveUnkeptExit,
     keepTabText,
     replaceWithTransfer,
+    drainPendingTransfer: evaluatePendingTransfer,
     capturePendingCaretSource,
     scrollPendingCaret,
     applyPendingCaret,

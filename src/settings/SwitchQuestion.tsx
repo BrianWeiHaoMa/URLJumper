@@ -32,7 +32,7 @@ export function SwitchQuestion({ saveWaits, onSave, onKeep, onStay, onSayEnter }
   useEffect(() => () => onSayEnter(null), [onSayEnter]);
 
   return (
-    <section className="switch-question" aria-labelledby={`${id}-heading`}>
+    <section className="text-callout switch-question" aria-labelledby={`${id}-heading`}>
       <h2 className="settings-heading" id={`${id}-heading`}>
         Switch to List with unsaved text?
       </h2>

@@ -12,6 +12,7 @@ interface TextEditorStatusProps {
   openerTab?: { url?: string };
   caret: CaretPosition;
   showDirty: boolean;
+  showStoredChanged: boolean;
   restoredDraft: boolean;
   importedFileName: string | null;
   discarding: boolean;
@@ -30,6 +31,7 @@ export function TextEditorStatus({
   openerTab,
   caret,
   showDirty,
+  showStoredChanged,
   restoredDraft,
   importedFileName,
   discarding,
@@ -74,6 +76,11 @@ export function TextEditorStatus({
             {restoredDraft ? 'Discard' : 'Discard changes'}
           </button>
         </div>
+      )}
+      {showStoredChanged && (
+        <p className="text-view-changed-notice" role="status">
+          The stored document changed in another view. Save will offer to bring that change in.
+        </p>
       )}
       {discardFailure !== null && (
         <p className="settings-alert" role="alert">

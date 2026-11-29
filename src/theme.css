@@ -69,7 +69,8 @@ textarea:focus,
 select:focus,
 [role="listbox"]:focus,
 .view:focus,
-.preview-line:focus {
+.preview-line:focus,
+.draft-diff-preview:focus {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }

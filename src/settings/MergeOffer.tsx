@@ -1,33 +1,49 @@
 // The Text view's offer after a Save refused because the stored document changed (G18; In use, "Edit the text";
 // L2): the merge of the text submitted with the stored document, from the document module, brought into the
-// text area with one action. Each part both changed differently is shown in the stored document's version and
-// the text's, with where each is in its own text; none is chosen in advance, so no change of either side is
-// dropped on a keypress, and the action brings nothing in until every part has a version.
+// text area with one action, or cancelled back to the editable draft with its original base intact. Each part
+// both changed differently is shown in the stored document's version and the text's, with where each is in its
+// own text; none is chosen in advance, and partial choices are owned by the parent prompt state so interrupting
+// prompts preserve them.
 import { useEffect, useId, useRef, useState } from 'react';
 import { mergeConflicts, mergedText, type MergePart, type MergeSide, type MergeVersion } from '../document/merge';
 
 interface MergeOfferProps {
   parts: readonly MergePart[];
+  /** Partial or complete conflict choices, retained across interrupting prompts. */
+  choices: readonly (MergeSide | undefined)[];
+  /** Whether the user already tried *Bring in the change* with unchosen conflicts. */
+  missingShown: boolean;
+  onChoose(conflict: number, side: MergeSide): void;
+  onMissingShown(): void;
   /** Brings `text`, the merge with the versions chosen, into the text area. */
   onBringIn(text: string): void;
+  /** Cancels the merge offer and returns to the editable draft without advancing its base. */
+  onCancel(): void;
   /** Called with what Enter does on the offer's control that gains the focus, and with null as the offer loses it. */
   onSayEnter(text: string | null): void;
 }
 
-type Focused = { conflict: number; side: MergeSide } | 'bring-in' | null;
+type Focused = { conflict: number; side: MergeSide } | 'bring-in' | 'cancel' | null;
 
 const SIDES = ['stored', 'submitted'] as const;
 
-export function MergeOffer({ parts, onBringIn, onSayEnter }: MergeOfferProps) {
+export function MergeOffer({
+  parts,
+  choices,
+  missingShown,
+  onChoose,
+  onMissingShown,
+  onBringIn,
+  onCancel,
+  onSayEnter,
+}: MergeOfferProps) {
   const id = useId();
   const conflicts = mergeConflicts(parts);
-  const [choices, setChoices] = useState<readonly (MergeSide | undefined)[]>(() => conflicts.map(() => undefined));
-  const [missingShown, setMissingShown] = useState(false);
   const [focused, setFocused] = useState<Focused>(null);
   const firstControl = useRef<HTMLButtonElement>(null);
   const left = choices.filter((choice) => choice === undefined).length;
 
-  // The offer takes the focus as it is shown: the text area is read-only until the change is brought in.
+  // The offer takes the focus as it is shown (and when restored after an interrupting prompt closes).
   useEffect(() => firstControl.current?.focus(), []);
 
   const enter =
@@ -37,22 +53,22 @@ export function MergeOffer({ parts, onBringIn, onSayEnter }: MergeOfferProps) {
         ? left === 0
           ? 'Enter brings the change into your text'
           : `Enter does nothing · ${missingText(left)}`
-        : focused.side === 'stored'
-          ? "Enter keeps the stored document's version"
-          : 'Enter keeps your version';
+        : focused === 'cancel'
+          ? 'Enter returns to your text without bringing in the change'
+          : focused.side === 'stored'
+            ? "Enter keeps the stored document's version"
+            : 'Enter keeps your version';
   useEffect(() => onSayEnter(enter), [enter, onSayEnter]);
-  // Brought in, the offer goes, and with it what it said.
+  // Brought in, cancelled, or suspended, the offer goes, and with it what it said.
   useEffect(() => () => onSayEnter(null), [onSayEnter]);
 
-  const choose = (conflict: number, side: MergeSide) => setChoices((chosen) => chosen.map((choice, at) => (at === conflict ? side : choice)));
-
   const bringIn = () => {
-    if (left > 0) setMissingShown(true);
+    if (left > 0) onMissingShown();
     else onBringIn(mergedText(parts, choices as readonly MergeSide[]));
   };
 
   return (
-    <section className="merge-offer" aria-labelledby={`${id}-heading`}>
+    <section className="text-callout merge-offer" aria-labelledby={`${id}-heading`}>
       <h2 className="settings-heading" id={`${id}-heading`}>
         Bring in the stored document&apos;s change
       </h2>
@@ -74,7 +90,7 @@ export function MergeOffer({ parts, onBringIn, onSayEnter }: MergeOfferProps) {
               type="button"
               className="merge-version"
               aria-pressed={choices[at] === side}
-              onClick={() => choose(at, side)}
+              onClick={() => onChoose(at, side)}
               onFocus={() => setFocused({ conflict: at, side })}
               onBlur={() => setFocused(null)}
             >
@@ -113,6 +129,15 @@ export function MergeOffer({ parts, onBringIn, onSayEnter }: MergeOfferProps) {
           onBlur={() => setFocused(null)}
         >
           Bring in the change
+        </button>
+        <button
+          type="button"
+          className="settings-button"
+          onClick={onCancel}
+          onFocus={() => setFocused('cancel')}
+          onBlur={() => setFocused(null)}
+        >
+          Cancel
         </button>
       </div>
     </section>

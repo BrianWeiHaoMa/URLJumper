@@ -29,8 +29,15 @@ export function textView(page: Page) {
     /** The offer's parts changed in both, in order, each with its two versions (`version`). */
     conflicts: page.getByRole('group', { name: /^Changed in both/ }),
     bringIn: page.getByRole('button', { name: 'Bring in the change' }),
+    cancelMerge: page.getByRole('button', { name: 'Cancel', exact: true }),
+    /** All active callout cards in the single non-stacking callout slot above the editor. */
+    callouts: page.locator('.text-callout'),
+    /** Inline notice shown while unsaved edits exist over an older base and MergeOffer is not open. */
+    storedChangedNotice: page.locator('.text-view-changed-notice'),
     /** The offer of a kept draft a Text view makes as it opens, and its two answers. */
     keptOffer: page.getByRole('region', { name: 'Unsaved text kept' }),
+    draftDiffSummary: page.locator('.draft-diff-summary'),
+    draftDiffDetails: page.locator('.draft-diff-details'),
     resume: page.getByRole('button', { name: 'Resume', exact: true }),
     discard: page.getByRole('button', { name: 'Discard', exact: true }),
     /** What the view says when the worker did not keep its draft. */

@@ -66,6 +66,10 @@
   border-color: var(--line-alert);
 }
 
+.text-view-editor:has(.text-view-area:read-only) .text-view-gutter {
+  border-color: var(--line-disabled);
+}
+
 .text-view-area {
   box-sizing: border-box;
   flex: 1 1 0;
@@ -100,6 +104,24 @@
 
 .text-view-area[aria-invalid="true"] {
   border-color: var(--line-alert);
+}
+
+.text-view-area:read-only {
+  color: var(--text-muted);
+  background: var(--bg-footer);
+  border-color: var(--line-disabled);
+}
+
+.text-view-changed-notice {
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-primary);
+  background: var(--bg-notice);
+  border: 1px solid var(--line-this-tab);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
 }
 
 .text-view-caret {
@@ -171,11 +193,42 @@
   background: var(--bg-active);
 }
 
-/* The offer: each part changed in both, its two versions drawn as buttons whose lines wrap, so a long line is
-   never cut off (G7), and the chosen one marked. */
-.merge-offer {
+/* Single non-stacking bordered callout slot above the editor+gutter (G7, G18, G19, G32, L2). */
+.text-callout {
   display: flex;
   flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  color: var(--text-primary);
+  background: var(--bg-notice);
+  border: 1px solid var(--line-this-tab);
+  border-radius: 6px;
+}
+
+.popup .text-callout {
+  gap: 4px;
+  padding: 6px 8px;
+}
+
+.popup .merge-offer {
+  gap: 4px;
+}
+
+.popup .merge-conflict {
+  gap: 3px;
+}
+
+.popup .merge-version {
+  padding: 3px 6px;
+}
+
+.text-callout .settings-text {
+  color: var(--text-primary);
+}
+
+/* The offer: each part changed in both, its two versions drawn as horizontally scrollable buttons so a long
+   line is never clipped and stays keyboard-reachable (G7, G32), and the chosen one marked. */
+.merge-offer {
   gap: 8px;
 }
 
@@ -197,6 +250,10 @@
   flex-direction: column;
   gap: 2px;
   width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
   font: inherit;
   text-align: left;
   color: var(--text-primary);
@@ -207,21 +264,35 @@
   cursor: pointer;
 }
 
-.merge-version:hover {
+.merge-version,
+.merge-version .merge-line {
+  background: var(--bg-page);
+}
+
+.merge-version:hover,
+.merge-version:hover .merge-line {
   background: var(--bg-hover);
 }
 
-.merge-version[aria-pressed="true"] {
+.merge-version[aria-pressed="true"],
+.merge-version[aria-pressed="true"] .merge-line {
   background: var(--bg-selected);
 }
 
-.merge-version[aria-pressed="true"]:hover {
+.merge-version[aria-pressed="true"]:hover,
+.merge-version[aria-pressed="true"]:hover .merge-line {
   background: var(--bg-selected-hover);
 }
 
 .merge-version:active,
-.merge-version[aria-pressed="true"]:active {
+.merge-version[aria-pressed="true"]:active,
+.merge-version:active .merge-line,
+.merge-version[aria-pressed="true"]:active .merge-line {
   background: var(--bg-active);
+}
+
+.merge-version-label {
+  align-self: flex-start;
 }
 
 .merge-version[aria-pressed="true"] .merge-version-label {
@@ -230,11 +301,12 @@
 
 .merge-lines {
   display: block;
+  width: max-content;
+  min-width: 100%;
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 16px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  white-space: pre;
 }
 
 .merge-line {
@@ -247,11 +319,65 @@
   font-style: italic;
 }
 
-/* A kept draft offered as the view opens: what it is, and Resume and Discard; and the question a switch to the
-   List view asks over unsaved changes, with its three answers. */
-.draft-offer,
-.switch-question {
+/* Draft diff summary and bounded expandable preview inside DraftOffer. */
+.draft-diff-summary {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-primary);
+}
+
+.draft-diff-details {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
+}
+
+.draft-diff-toggle {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.draft-diff-preview {
+  margin: 0;
+  padding: 4px 8px;
+  max-height: 128px;
+  overflow-x: auto;
+  overflow-y: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: pre;
+  color: var(--text-primary);
+  background: var(--bg-page);
+  border: 1px solid var(--line-control);
+  border-radius: 4px;
+  scrollbar-width: thin;
+}
+
+.draft-diff-preview:focus {
+  outline-offset: 0;
+}
+
+.draft-diff-line {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  min-height: 16px;
+  background: var(--bg-page);
+}
+
+.draft-diff-removed {
+  color: var(--text-alert);
+}
+
+.draft-diff-omitted {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
 }

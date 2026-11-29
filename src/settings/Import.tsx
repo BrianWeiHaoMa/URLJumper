@@ -7,19 +7,12 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { chromeMessage } from '../requests';
+import type { ImportedText } from './text-prompts';
 import '../icons.css';
 import './settings.css';
 import './text-view.css';
 
-/** A file's text Import brings to the Text view as its draft (G20). */
-export interface ImportedText {
-  /** The file's text as `File.text()` read it (S14). */
-  text: string;
-  /** The file's name, which the Text view asks by before it replaces a kept draft with unsaved changes (G19). */
-  fileName: string;
-  /** When the user imported it, in milliseconds since the Unix epoch: the time of the edit it makes. */
-  time: number;
-}
+export type { ImportedText };
 
 interface ImportProps {
   /** The host's place for the view's controls in its header; none until it is drawn, and the control with it. */

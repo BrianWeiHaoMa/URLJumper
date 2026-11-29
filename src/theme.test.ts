@@ -38,6 +38,7 @@ const DECLARED_TEXT_PAIRS: readonly (readonly [string, string])[] = [
   ['--text-muted', '--bg-selected-hover'],
   ['--text-muted', '--bg-alert'],
   ['--text-muted', '--bg-confirmation'],
+  ['--text-muted', '--bg-notice'],
   // Argument mark and pill.
   ['--text-argument', '--bg-argument'],
   // Alert messages and destructive actions across page, alert, and interactive button states.

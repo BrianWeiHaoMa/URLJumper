@@ -1,14 +1,16 @@
 // The Text view's offer of a kept draft as it opens (G19; In use, "Edit the text"; L2): unsaved text a Text
 // view kept, which this view offers back to resume, its text and its base restored, or to discard; or, when
-// Import's file waits, asks whether to replace it with the file or keep it. It takes the focus as it is shown,
-// and the text area takes no typing until the user answers.
-import { useEffect, useId, useRef, useState } from 'react';
+// Import's file waits, asks whether to replace it with the file or keep it. It summarizes how the draft
+// differs from its base with a bounded expandable preview, takes the focus as it is shown, and leaves the
+// text area read-only until the user answers.
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { draftDiff, formatDraftDiffSummary } from '../document/draft-diff';
 import { typedAt, type Draft } from '../draft';
 import { storageFailureText, type StorageFailure } from '../error-messages';
 
 interface DraftOfferProps {
-  /** The unsaved text asked about, by when it was typed: a kept draft, or the view's own text Import would replace. */
-  draft: Pick<Draft, 'time'>;
+  /** The unsaved text asked about, with its base and timestamp: a kept draft, or the view's own text Import would replace. */
+  draft: Pick<Draft, 'text' | 'base' | 'time'>;
   /** The name of the file Import read, when it waits on the answer; null for the offer to resume or discard. */
   importing: string | null;
   /** Whether the stored document has changed since the draft was typed against it. */
@@ -23,10 +25,18 @@ interface DraftOfferProps {
   onSayEnter(text: string | null): void;
 }
 
+type OfferFocus = 0 | 1 | 'preview-toggle' | 'preview-box' | null;
+
 export function DraftOffer({ draft, importing, changedSince, failure, onResume, onDiscard, onReplace, onKeep, onSayEnter }: DraftOfferProps) {
   const id = useId();
   const first = useRef<HTMLButtonElement>(null);
-  const [focused, setFocused] = useState<0 | 1 | null>(null);
+  const previewRef = useRef<HTMLPreElement>(null);
+  const [focused, setFocused] = useState<OfferFocus>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+
+  const diff = useMemo(() => draftDiff(draft.base, draft.text), [draft.base, draft.text]);
+  const summary = formatDraftDiffSummary(diff);
+
   const answers =
     importing === null
       ? ([
@@ -39,13 +49,35 @@ export function DraftOffer({ draft, importing, changedSince, failure, onResume, 
         ] as const);
 
   useEffect(() => first.current?.focus(), []);
-  const enter = focused === null ? null : answers[focused][2];
+
+  useLayoutEffect(() => {
+    const element = previewRef.current;
+    if (!previewOpen || element === null) return;
+    const sync = () => {
+      if (element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight) element.tabIndex = 0;
+      else element.removeAttribute('tabindex');
+    };
+    sync();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(sync);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [previewOpen, diff]);
+
+  const enter =
+    focused === null
+      ? null
+      : focused === 'preview-toggle'
+        ? 'Enter shows or hides the changed lines'
+        : focused === 'preview-box'
+          ? 'Enter does nothing'
+          : answers[focused][2];
   useEffect(() => onSayEnter(enter), [enter, onSayEnter]);
   // Answered or withdrawn, the offer goes, and with it what it said.
   useEffect(() => () => onSayEnter(null), [onSayEnter]);
 
   return (
-    <section className="draft-offer" aria-labelledby={`${id}-heading`}>
+    <section className="text-callout draft-offer" aria-labelledby={`${id}-heading`}>
       <h2 className="settings-heading" id={`${id}-heading`}>
         Unsaved text kept
       </h2>
@@ -55,6 +87,44 @@ export function DraftOffer({ draft, importing, changedSince, failure, onResume, 
           : `Your unsaved text from ${typedAt(draft)} is not saved. Importing ${importing} replaces it.`}
         {changedSince && ' The stored document has changed since it was typed: Save then offers to bring that change in.'}
       </p>
+      <p className="draft-diff-summary">{summary}</p>
+      {diff.preview.length > 0 && (
+        <details
+          className="draft-diff-details"
+          open={previewOpen}
+          onToggle={(event) => setPreviewOpen(event.currentTarget.open)}
+        >
+          <summary
+            className="draft-diff-toggle"
+            onFocus={() => setFocused('preview-toggle')}
+            onBlur={() => setFocused(null)}
+          >
+            Preview changes
+          </summary>
+          <pre
+            ref={previewRef}
+            className="draft-diff-preview"
+            role="region"
+            aria-label="Changed lines preview"
+            onFocus={() => setFocused('preview-box')}
+            onBlur={() => setFocused(null)}
+          >
+            {diff.preview.map((item, index) => (
+              <span
+                key={`${item.kind}-${item.line}-${index}`}
+                className={item.kind === 'added' ? 'draft-diff-line draft-diff-added' : 'draft-diff-line draft-diff-removed'}
+              >
+                {`${item.kind === 'added' ? '+' : '\u2212'} ${item.text}`}
+              </span>
+            ))}
+          </pre>
+          {diff.omitted > 0 && (
+            <p className="draft-diff-omitted">
+              {`… and ${diff.omitted} more changed ${diff.omitted === 1 ? 'line' : 'lines'}`}
+            </p>
+          )}
+        </details>
+      )}
       {failure !== null && (
         <p className="settings-alert" role="alert">
           {storageFailureText(failure, 'Not discarded.', 'URLJumper did not get a reply, so it cannot tell whether the unsaved text was discarded.')}

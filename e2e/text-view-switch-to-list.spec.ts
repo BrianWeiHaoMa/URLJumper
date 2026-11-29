@@ -152,8 +152,10 @@ for (const host of SETTINGS_HOSTS) {
     await says(page, 'Enter does nothing until the change is brought in');
     await check();
     await page.keyboard.press('Enter');
+    // Single non-stacking callout slot: SwitchQuestion owns the slot while MergeOffer stays suspended (G7, G18, G19, L2).
     await expect(view.switchQuestion).toBeVisible();
-    await expect(view.offer).toBeVisible();
+    await expect(view.offer).toHaveCount(0);
+    await expect(view.callouts).toHaveCount(1);
     expect(await storedDocument(extension)).toBe(changed);
     await view.keepAndSwitch.click();
     await expect(listView(page).list).toBeVisible();
@@ -224,8 +226,10 @@ for (const host of SETTINGS_HOSTS) {
     const keepText = page.getByRole('button', { name: 'Keep the unsaved text', exact: true });
     await nav(page, 'List').focus();
     await page.keyboard.press('Enter');
+    // Single non-stacking callout slot: SwitchQuestion owns the slot while Import's question stays suspended (G7, G19, L2).
     await expect(view.switchQuestion).toBeVisible();
-    await expect(view.keptOffer).toBeVisible();
+    await expect(view.keptOffer).toHaveCount(0);
+    await expect(view.callouts).toHaveCount(1);
     await expect(view.saveAndSwitch).toBeFocused();
     await expect(view.saveAndSwitch).toHaveAttribute('aria-disabled', 'true');
     await says(page, 'Enter does nothing until the unsaved text is kept or replaced');

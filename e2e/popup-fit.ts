@@ -95,10 +95,10 @@ function fitProblems(popup: Page): Promise<string[]> {
       if (element.scrollWidth > element.clientWidth) {
         const shortened = element.matches(shortenedText) && style.textOverflow === 'ellipsis' && fromStart(element);
         const scrollable =
-          element.matches('.preview-line') &&
+          element.matches('.preview-line, .draft-diff-preview, .merge-version') &&
           ['auto', 'scroll'].includes(style.overflowX) &&
           element.tabIndex >= 0 &&
-          Boolean(element.getAttribute('aria-label'));
+          Boolean(element.getAttribute('aria-label') || element.tagName === 'BUTTON');
         if (!shortened && !scrollable) problems.push(`cut across: ${described(element)}`);
       }
       // A box that scrolls along shows all of it; one that hides or clips it cuts.
