@@ -109,19 +109,48 @@ export interface RowControl {
   line: number;
 }
 
+export type ListFocusedControl =
+  | RowControl
+  | 'undo'
+  | 'add'
+  | 'copy'
+  | 'filter-input'
+  | 'filter-clear'
+  | 'filter-unreadable'
+  | 'filter-section'
+  | null;
+
 /**
  * What Enter does in the view (L2) with the focus on `focused`: a row's control or *Add mapping* (`add`), while
  * `waiting` for an editor's or the Name form's change to be stored, when every other edit waits, and while the
- * form is open (`adding`); the confirmation's Undo; the form's or the editor's *Copy tab URL* (`copy`); else,
- * while an editor or the Name form is open, what it says (`editorSays`). Like every footer it holds no name or
- * text of a line, which can be as long as the document.
+ * form is open (`adding`); the confirmation's Undo; the form's or the editor's *Copy tab URL* (`copy`); the
+ * filter bar's controls; else, while an editor or the Name form is open, what it says (`editorSays`). Like
+ * every footer it holds no name or text of a line, which can be as long as the document.
  */
 export function whatEnterDoes(
-  focused: RowControl | 'undo' | 'add' | 'copy' | null,
-  { confirmed, undoing, waiting, adding, editorSays }: { confirmed: Confirmed | null; undoing: boolean; waiting: boolean; adding: boolean; editorSays: string | null },
+  focused: ListFocusedControl,
+  {
+    confirmed,
+    undoing,
+    waiting,
+    adding,
+    editorSays,
+    unreadableOnly = false,
+  }: {
+    confirmed: Confirmed | null;
+    undoing: boolean;
+    waiting: boolean;
+    adding: boolean;
+    editorSays: string | null;
+    unreadableOnly?: boolean;
+  },
 ): string {
   if (focused === 'undo') return confirmed === null ? 'Enter does nothing' : undoFooter(confirmed.outcome, undoing);
   if (focused === 'copy') return COPY_TAB_URL_SAYS;
+  if (focused === 'filter-input') return 'Enter does nothing';
+  if (focused === 'filter-section') return 'Enter chooses a section';
+  if (focused === 'filter-clear') return 'Enter clears the filter';
+  if (focused === 'filter-unreadable') return unreadableOnly ? 'Enter turns off the unreadable filter' : 'Enter filters to unreadable lines';
   if (focused === null) return editorSays ?? 'Enter does nothing';
   if (waiting) return 'Enter does nothing until the change is stored';
   if (focused === 'add') return adding ? 'Enter goes to the Name form' : 'Enter opens the Name form for a new mapping';

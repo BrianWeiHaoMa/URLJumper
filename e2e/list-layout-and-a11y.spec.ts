@@ -253,12 +253,12 @@ test('popup ListView performs one-shot initial focus handoff on empty, unreadabl
   extension,
   site,
 }) => {
-  // 1. Populated list: switching to List moves focus to first pencil.
+  // 1. Populated list: switching to List moves focus to the filter input (first control in the List view).
   await extension.seedStorage({ mappings: 'mail https://mail.example/\ncal https://cal.example/\n' });
   {
     const { popup } = await popupOnNewPage(extension, site);
     await listViewInPopup(popup);
-    await expect(listView(popup).pencil('mail')).toBeFocused();
+    await expect(popup.getByRole('textbox', { name: 'Filter list', exact: true })).toBeFocused();
     await popup.close();
   }
 
@@ -280,12 +280,12 @@ test('popup ListView performs one-shot initial focus handoff on empty, unreadabl
     await popup.close();
   }
 
-  // 4. Unreadable line first in populated list: moves focus to "Fix line 1 in text".
+  // 4. Unreadable line first in populated list: moves focus to the filter input (first control in the List view).
   await extension.seedStorage({ mappings: 'broken-first\nmail https://mail.example/\n', popupSettingsView: 'list' });
   {
     const { popup } = await popupOnNewPage(extension, site);
     await popup.getByRole('button', { name: 'Settings', exact: true }).click();
-    await expect(popup.getByRole('button', { name: 'Fix line 1 in text', exact: true })).toBeFocused();
+    await expect(popup.getByRole('textbox', { name: 'Filter list', exact: true })).toBeFocused();
     await popup.close();
   }
 

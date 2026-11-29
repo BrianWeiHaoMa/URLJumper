@@ -18,6 +18,118 @@
   gap: 8px;
 }
 
+.list-filter-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 2px 8px;
+  background: var(--bg-page);
+  border-bottom: 1px solid var(--line-separator);
+}
+
+@media (max-height: 260px) {
+  .list-filter-bar {
+    position: static;
+  }
+}
+
+.popup .list-view[data-editing="true"] .list-filter-bar {
+  position: static;
+}
+
+.list-filter-input {
+  flex: 1 1 140px;
+  min-width: 0;
+  font: inherit;
+  line-height: 20px;
+  padding: 3px 8px;
+  color: var(--text-primary);
+  background: var(--bg-page);
+  border: 1px solid var(--line-control);
+  border-radius: 6px;
+}
+
+.list-filter-input::placeholder {
+  color: var(--text-muted);
+}
+
+.list-filter-clear {
+  flex: none;
+  padding: 3px 10px;
+  line-height: 20px;
+}
+
+.list-filter-pill {
+  flex: none;
+  font: inherit;
+  font-size: 12px;
+  line-height: 20px;
+  padding: 3px 10px;
+  color: var(--text-alert);
+  background: var(--bg-control);
+  border: 1px solid var(--line-alert);
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.list-filter-pill:hover {
+  background: var(--bg-hover);
+}
+
+.list-filter-pill:active {
+  background: var(--bg-active);
+}
+
+.list-filter-pill[aria-pressed="true"] {
+  font-weight: 600;
+  color: var(--text-alert);
+  background: var(--bg-alert);
+  border-color: var(--line-alert);
+}
+
+.list-section-jump {
+  flex: 0 1 150px;
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  line-height: 20px;
+  padding: 3px 8px;
+  color: var(--text-primary);
+  background: var(--bg-control);
+  border: 1px solid var(--line-control);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.options-view .list-section-jump {
+  flex: 0 1 220px;
+}
+
+.list-section-jump:hover {
+  background: var(--bg-hover);
+}
+
+.list-filter-count {
+  flex: none;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.list-filter-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 4px;
+}
+
 .list-lines {
   display: flex;
   flex-direction: column;
@@ -145,6 +257,12 @@
   text-transform: uppercase;
   color: var(--text-muted);
   overflow-wrap: anywhere;
+}
+
+.list-heading-text:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 3px;
 }
 
 .list-editor,

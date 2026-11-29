@@ -90,8 +90,8 @@ for (const host of SETTINGS_HOSTS) {
       [view.fixInText, 'Enter shows the Text view at line 6'],
       [view.pencil('last'), 'Enter edits line 8'],
     ];
-    // After List: Text, Add mapping, in the popup Open in tab, then the view.
-    for (let stop = 0; stop < (host === 'popup' ? 4 : 3); stop++) await page.keyboard.press('Tab');
+    // After List: Text, Add mapping, in the popup Open in tab, then the filter bar (input, 1 unreadable, section jump), then the rows.
+    for (let stop = 0; stop < (host === 'popup' ? 7 : 6); stop++) await page.keyboard.press('Tab');
     for (const [control, text] of walk) {
       if (control !== walk[0]![0]) await page.keyboard.press('Tab');
       await expect(control).toBeFocused();

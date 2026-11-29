@@ -116,8 +116,10 @@ export const ListLines = memo(function ListLines({
 
 const HeadingRow = memo(function HeadingRow({ item }: { item: Extract<ListItem, { kind: 'heading' }> }) {
   return (
-    <li className="list-heading">
-      <h2 className="list-heading-text">{item.name}</h2>
+    <li className="list-heading" data-heading-line={item.line} data-section-key={item.key}>
+      <h2 className="list-heading-text" tabIndex={-1}>
+        {item.name}
+      </h2>
     </li>
   );
 });

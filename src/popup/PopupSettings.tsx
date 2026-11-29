@@ -10,6 +10,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { DraftName } from '../draft';
 import type { PopupSettingsView } from '../preferences';
 import { chromeMessage } from '../requests';
+import { useListReturn, type ListReturnTarget } from '../settings/list-scroll';
 import { openOptionsTab } from '../settings/open-options-tab';
 import {
   settingsFragment,
@@ -19,7 +20,7 @@ import {
   type SwitchGuard,
 } from '../settings/settings-view';
 import { enterOnView, SettingsNav } from '../settings/SettingsNav';
-import { SETTINGS_VIEWS, TEXT_VIEW } from '../settings/views';
+import { LIST_VIEW, SETTINGS_VIEWS, TEXT_VIEW } from '../settings/views';
 import '../icons.css';
 import { useFitToViewport } from './fit-to-viewport';
 import './popup-settings.css';
@@ -44,6 +45,7 @@ export function PopupSettings({ tabUrl, windowId, tabId, opensOn, registerBefore
   // The line the Text view shows when the List view asked for it; showing another view drops it.
   const caretId = useRef(0);
   const [caretLine, setCaretLine] = useState<CaretLineRequest>();
+  const { listReturn, stage: stageListReturn, onAcceptedView: onAcceptedListReturnView, consume: consumeListReturn } = useListReturn();
   const [viewSays, setViewSays] = useState('Enter does nothing');
   const [focused, setFocused] = useState<'back' | 'open-in-tab' | SettingsView | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -80,14 +82,16 @@ export function PopupSettings({ tabUrl, windowId, tabId, opensOn, registerBefore
     if (view === shown) return;
     const proceed = () => {
       setCaretLine(undefined);
+      onAcceptedListReturnView(view.id === LIST_VIEW.id);
       setShown(view);
     };
     if (switchGuard.current === null) proceed();
     else switchGuard.current.switching(view, proceed);
   };
-  const showTextView = (line: number, text?: string) => {
+  const showTextView = (line: number, text?: string, ret?: ListReturnTarget) => {
     caretId.current += 1;
     setCaretLine({ line, id: caretId.current, text });
+    stageListReturn(ret);
     setShown(TEXT_VIEW);
   };
 
@@ -180,6 +184,8 @@ export function PopupSettings({ tabUrl, windowId, tabId, opensOn, registerBefore
             headerControls={viewControls}
             focusFirstOnReady
             caretLine={caretLine}
+            listReturn={listReturn}
+            onListReturnConsumed={consumeListReturn}
             showTextView={showTextView}
             guardSwitch={guardSwitch}
             registerExitHooks={registerExitHooks}

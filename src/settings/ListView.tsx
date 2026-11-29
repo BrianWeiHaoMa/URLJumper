@@ -2,26 +2,35 @@
 // views"): the stored document line by line, in document order with its own line numbers: each mapping with
 // its name, URL, and note, each heading (F14) as one section heading, and each line the extension cannot read
 // as an unreadable row with its raw text, why, and *Fix in text*, which shows the host's Text view on that line
-// (G16); blank lines are not listed. A mapping row's pencil opens the row editor in the row's place, one at a
-// time, with the line as this view's read holds it, offering *Move up* and *Move down*, and in the popup *Copy
-// tab URL* above its fields; no storage change moves or closes an open editor. A change it stores is confirmed
-// in the list beside its line, with Undo, itself undoable (G15); after a move, and its Undo, the editor stays
-// open on the moved line. *Add mapping*, a plus in the host's header, opens the Name form with no page (G11) at
-// the top of the view, one form or editor open at a time, its insert confirmed as an edit is. The document is
-// read as the view opens and after every change to it (State), and every line is rendered (T1). The view writes
-// only through the editor's, the form's, and Undo's requests (R1), and nothing in it opens a URL (G4, R4). What
-// differs by host comes in as `showTextView`, how the Text view is shown, `headerControls`, the header's place
-// for *Add mapping*, and `openerTab`, which the form's and the editor's *Copy tab URL* copy in the popup alone.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type RefObject } from 'react';
+// (G16); blank lines are not listed. A sticky filter bar filters by name, URL, note, raw unreadable text, or
+// line number without renumbering lines, offers an "N unreadable" filter pill when unreadable lines exist, and
+// jumps to any section heading. A mapping row's pencil opens the row editor in the row's place, one at a time;
+// no storage change moves or closes an open editor. A change it stores is confirmed beside its line, with Undo
+// (G15). *Add mapping*, a plus in the host's header, opens the Name form with no page (G11) at the top of the
+// view, restoring scroll on Cancel. The view writes only through the editor's, the form's, and Undo's requests
+// (R1), and nothing in it opens a URL (G4, R4).
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Anchor } from '../document/anchor';
 import { useConfirmationLifetime, useUndo } from '../line-changes/Confirmation';
 import type { NameFormDraft } from '../line-changes/NameForm';
-import { lineMoved, offersUndo, type Confirmed, type Outcome } from '../line-changes/outcomes';
+import { lineMoved, type Confirmed, type Outcome } from '../line-changes/outcomes';
 import { chromeMessage } from '../requests';
 import { readMappings } from '../stored-document';
 import { AddMapping } from './AddMapping';
+import { countUnreadable, filterListItems, isFiltering, listSections, type ListSection } from './list-filter';
+import { ListFilterBar, type ListFilterFocus } from './ListFilterBar';
 import { ListLines, type FocusedRow, type ListActions, type OpenEditor } from './list-rows';
-import { confirmationPlace, editorPlace, listEntries, listItems, numberColumnDigits, whatEnterDoes, type ListEntry, type ListItem, type Place, type RowControl } from './list-view';
+import {
+  readScrollOffset,
+  resolveReturnLine,
+  rowControl,
+  scrollElementBelowSticky,
+  useInitialPopupFocus,
+  useListFocusKeeping,
+  useMoveRevealing,
+  writeScrollOffset,
+} from './list-scroll';
+import { confirmationPlace, editorPlace, listEntries, listItems, numberColumnDigits, whatEnterDoes, type ListItem, type Place, type RowControl } from './list-view';
 import type { SettingsViewProps } from './settings-view';
 import './settings.css';
 import './list-view.css';
@@ -29,22 +38,29 @@ import './list-view.css';
 /** Where a confirmation stands before there has been one. */
 const TOP: Place = { kind: 'before', line: 1 };
 
-/**
- * Where the focus goes once the next change is drawn: the confirmation's Undo, or the control of a line's row;
- * `meanwhile`, the control it went to while that row was not yet drawn, as a line a change added before the
- * read that lists it.
- */
-interface FocusRequest {
-  to: 'undo' | { line: number };
-  meanwhile?: Element;
-}
-
-export function ListView({ sayWhatEnterDoes, showTextView, headerControls, headerLabels, focusFirstOnReady, openerTab }: SettingsViewProps) {
+export function ListView({
+  sayWhatEnterDoes,
+  showTextView,
+  listReturn,
+  onListReturnConsumed,
+  headerControls,
+  headerLabels,
+  focusFirstOnReady,
+  openerTab,
+}: SettingsViewProps) {
   const root = useRef<HTMLDivElement>(null);
   const inlineAddButton = useRef<HTMLButtonElement>(null);
   const addOrigin = useRef<'header' | 'inline'>('header');
   const returnToInline = useRef(false);
+  const savedAddScroll = useRef<number | null>(null);
+  const restoreAddScroll = useRef<number | null>(null);
+  const pendingJump = useRef<ListSection | null>(null);
+  const [jumpTick, setJumpTick] = useState(0);
+  const consumedReturnId = useRef<number | null>(null);
+
   const { stored, unread } = useStoredDocument();
+  const [query, setQuery] = useState('');
+  const [unreadableOnly, setUnreadableOnly] = useState(false);
   const [editor, setEditor] = useState<OpenEditor | null>(null);
   // Whether *Add mapping*'s Name form is open; an editor and the form are never open together.
   const [adding, setAdding] = useState(false);
@@ -52,7 +68,7 @@ export function ListView({ sayWhatEnterDoes, showTextView, headerControls, heade
   // While the editor's or the form's change awaits its reply, every other edit waits, so the reply lands on what sent it (G21).
   const [waiting, setWaiting] = useState(false);
   const [editorSays, setEditorSays] = useState('Enter does nothing');
-  const [focused, setFocused] = useState<FocusedRow | 'undo' | 'add' | 'copy' | null>(null);
+  const [focused, setFocused] = useState<FocusedRow | 'undo' | 'add' | 'copy' | ListFilterFocus | null>(null);
   const [confirmed, setConfirmed] = useState<Confirmed | null>(null);
   const [confirmedAt, setConfirmedAt] = useState<Place>(TOP);
   const count = useRef(0);
@@ -60,14 +76,27 @@ export function ListView({ sayWhatEnterDoes, showTextView, headerControls, heade
 
   const items = useMemo(() => (stored === undefined ? [] : listItems(stored)), [stored]);
   const numberDigits = useMemo(() => numberColumnDigits(items), [items]);
+  const unreadableCount = useMemo(() => countUnreadable(items), [items]);
+  const sections = useMemo(() => listSections(items), [items]);
+  const filter = useMemo(() => ({ query, unreadableOnly }), [query, unreadableOnly]);
+  const filtering = isFiltering(filter);
   const place = useMemo(() => (editor === null || stored === undefined ? null : editorPlace(stored, editor.anchor)), [editor, stored]);
+  const keepEditorLine = editor !== null && place?.kind === 'on' ? place.line : null;
+  const visibleItems = useMemo(() => filterListItems(items, filter, keepEditorLine), [items, filter, keepEditorLine]);
+  const totalRows = useMemo(() => items.filter((item) => item.kind !== 'heading').length, [items]);
+  const matchedRows = useMemo(() => visibleItems.filter((item) => item.kind !== 'heading').length, [visibleItems]);
   const entries = useMemo(
-    () => listEntries(items, editor === null || place === null ? null : { key: `editor ${editor.opened}`, place }, confirmed === null ? null : confirmedAt),
-    [items, editor, place, confirmed === null, confirmedAt],
+    () => listEntries(visibleItems, editor === null || place === null ? null : { key: `editor ${editor.opened}`, place }, confirmed === null ? null : confirmedAt),
+    [visibleItems, editor, place, confirmed === null, confirmedAt],
   );
-  const focus = useFocusKeeping(root, own, entries, confirmed, () => setFocused(null));
+  const focus = useListFocusKeeping(root, own, entries, confirmed, () => setFocused(null));
   const revealMove = useMoveRevealing(own, place);
-  useInitialPopupFocus(root, focusFirstOnReady === true, stored !== undefined);
+  useInitialPopupFocus(root, focusFirstOnReady === true && listReturn === undefined, stored !== undefined);
+
+  // Auto-release "N unreadable" mode when the last unreadable line is fixed (G16); passive so live confirmations stay.
+  useEffect(() => {
+    if (unreadableOnly && unreadableCount === 0) setUnreadableOnly(false);
+  }, [unreadableOnly, unreadableCount]);
 
   const endConfirmation = useCallback((id: number) => setConfirmed((shown) => (shown?.id === id ? null : shown)), []);
   useConfirmationLifetime(confirmed, endConfirmation, own);
@@ -105,10 +134,15 @@ export function ListView({ sayWhatEnterDoes, showTextView, headerControls, heade
   };
   const actions = useLatest({
     edit: (item) => {
-      if (!waiting) openEditor({ line: item.line, text: item.text });
+      if (!waiting) {
+        savedAddScroll.current = null;
+        openEditor({ line: item.line, text: item.text });
+      }
     },
     fix: (line, text) => {
-      if (!waiting) showTextView?.(line, text);
+      if (!waiting) {
+        showTextView?.(line, text, { line, beforeDocument: stored ?? '', scrollOffset: readScrollOffset(root.current) });
+      }
     },
     focusRow: (control) => {
       if (control !== null) focus.line.current = control.line;
@@ -118,7 +152,7 @@ export function ListView({ sayWhatEnterDoes, showTextView, headerControls, heade
     // changed row's pencil, or, for a removed line, to Undo, never to nothing (G32). A move keeps the editor open
     // on its line, the focus on the control that moved it, so the next move needs no reopening.
     stored: (outcome) => {
-      // Every other edit waits while the editor's change awaits its reply: the editor open now sent it.
+      savedAddScroll.current = null;
       confirm(outcome, editor?.opened);
       if (outcome.kind === 'moved') return revealMove(outcome.line);
       setEditor(null);
@@ -147,12 +181,17 @@ export function ListView({ sayWhatEnterDoes, showTextView, headerControls, heade
     add: () => {
       if (!waiting) {
         addOrigin.current = 'header';
+        savedAddScroll.current = readScrollOffset(root.current);
         openForm();
       }
     },
-    // Cancel: the form gives the focus back to whichever *Add mapping* control opened it.
+    // Cancel: the form gives the focus back to whichever *Add mapping* control opened it, and restores scroll for header opens.
     closeForm: () => {
       if (addOrigin.current === 'inline') returnToInline.current = true;
+      else if (savedAddScroll.current !== null) {
+        restoreAddScroll.current = savedAddScroll.current;
+        savedAddScroll.current = null;
+      }
       setAddDraft(undefined);
       setAdding(false);
     },
@@ -168,9 +207,91 @@ export function ListView({ sayWhatEnterDoes, showTextView, headerControls, heade
     undoFocus: (on) => setFocused(on ? 'undo' : null),
   });
 
+  // Explicit user filter/clear/pill/section actions end any live Confirmation (G15).
+  const handleQueryChange = (next: string) => {
+    setConfirmed(null);
+    setQuery(next);
+  };
+  const handleClearFilter = () => {
+    setConfirmed(null);
+    setQuery('');
+    setUnreadableOnly(false);
+  };
+  const handleToggleUnreadable = () => {
+    setConfirmed(null);
+    setUnreadableOnly((on) => !on);
+  };
+  const handleJumpToSection = (section: ListSection) => {
+    setConfirmed(null);
+    if (!visibleItems.some((item) => item.kind === 'heading' && item.key === section.key)) {
+      setQuery('');
+      setUnreadableOnly(false);
+    }
+    pendingJump.current = section;
+    setJumpTick((n) => n + 1);
+  };
+
+  // Scroll to and focus the chosen section heading cleanly below sticky headers (G4, G32, R4).
+  useLayoutEffect(() => {
+    const target = pendingJump.current;
+    const view = root.current;
+    if (target === null || view === null) return;
+    const headingLi = view.querySelector<HTMLElement>(`li.list-heading[data-section-key="${CSS.escape(target.key)}"]`);
+    if (headingLi === null) return;
+    pendingJump.current = null;
+    scrollElementBelowSticky(view, headingLi);
+    headingLi.querySelector<HTMLElement>('.list-heading-text')?.focus({ preventScroll: true });
+    focus.line.current = target.line;
+  }, [jumpTick, visibleItems]);
+
+  // Restore scroll offset when header *Add mapping* is cancelled.
+  useLayoutEffect(() => {
+    if (adding || restoreAddScroll.current === null) return;
+    const offset = restoreAddScroll.current;
+    restoreAddScroll.current = null;
+    writeScrollOffset(root.current, offset);
+  }, [adding]);
+
+  // One-shot return from *Fix line N in text*: locate the repaired line in the updated document, reveal if filtered, scroll and focus.
+  useLayoutEffect(() => {
+    if (listReturn === undefined || stored === undefined || consumedReturnId.current === listReturn.id) return;
+    const view = root.current;
+    if (view === null) return;
+    const targetLine = resolveReturnLine(listReturn, stored);
+    const inFullItems = items.some((item) => item.kind !== 'heading' && item.line === targetLine);
+    const inVisible = visibleItems.some((item) => item.kind !== 'heading' && item.line === targetLine);
+    if (inFullItems && !inVisible && filtering) {
+      setQuery('');
+      setUnreadableOnly(false);
+      return;
+    }
+    consumedReturnId.current = listReturn.id;
+    onListReturnConsumed?.(listReturn.id);
+    const row = view.querySelector<HTMLElement>(`li[data-line="${targetLine}"]`);
+    if (row !== null) {
+      scrollElementBelowSticky(view, row);
+      rowControl(view, targetLine)?.focus({ preventScroll: true });
+      focus.line.current = targetLine;
+      // In the popup, useFitToViewport clamps root height on ResizeObserver after initial render, which can push
+      // rows near the bottom of a long list below the viewport; re-align once on the next frame.
+      requestAnimationFrame(() => {
+        if (root.current !== null && row.isConnected) scrollElementBelowSticky(root.current, row);
+      });
+    } else {
+      writeScrollOffset(view, listReturn.scrollOffset);
+    }
+  }, [listReturn, stored, items, visibleItems, filtering, onListReturnConsumed]);
+
   // The footer names the focused row's line as now read (L2).
   const focusedNow = focused === null || typeof focused === 'string' ? focused : lineNow(items, focused);
-  const enter = whatEnterDoes(focusedNow, { confirmed, undoing, waiting, adding, editorSays: editor === null && !adding ? null : editorSays });
+  const enter = whatEnterDoes(focusedNow, {
+    confirmed,
+    undoing,
+    waiting,
+    adding,
+    editorSays: editor === null && !adding ? null : editorSays,
+    unreadableOnly,
+  });
   useEffect(() => sayWhatEnterDoes?.(enter), [enter, sayWhatEnterDoes]);
 
   // When Add mapping opened from the empty-state inline button is cancelled, restore focus after the button remounts.
@@ -204,7 +325,7 @@ export function ListView({ sayWhatEnterDoes, showTextView, headerControls, heade
   const noMappings = stored !== undefined && !items.some((item) => item.kind === 'mapping');
 
   return (
-    <div className="list-view" ref={root} {...focus.watch}>
+    <div className="list-view" ref={root} data-editing={editor !== null || undefined} {...focus.watch}>
       {unread !== null && (
         <p className="settings-alert" role="alert">
           The document could not be read. Chrome said: {unread}
@@ -234,7 +355,24 @@ export function ListView({ sayWhatEnterDoes, showTextView, headerControls, heade
           )}
         </div>
       )}
-      {entries.length > 0 && (
+      {items.length > 0 && !adding && (
+        <ListFilterBar
+          query={query}
+          unreadableOnly={unreadableOnly}
+          unreadableCount={unreadableCount}
+          sections={sections}
+          matchedRows={matchedRows}
+          totalRows={totalRows}
+          filtering={filtering}
+          editing={editor !== null}
+          onQueryChange={handleQueryChange}
+          onClear={handleClearFilter}
+          onToggleUnreadable={handleToggleUnreadable}
+          onJumpToSection={handleJumpToSection}
+          onFocusControl={setFocused}
+        />
+      )}
+      {entries.length > 0 ? (
         <ListLines
           entries={entries}
           numberDigits={numberDigits}
@@ -248,6 +386,22 @@ export function ListView({ sayWhatEnterDoes, showTextView, headerControls, heade
           waiting={waiting}
           actions={actions}
         />
+      ) : (
+        filtering &&
+        items.length > 0 && (
+          <div className="list-filter-empty">
+            <p className="settings-text">No matching lines.</p>
+            <button
+              type="button"
+              className="settings-button"
+              onClick={handleClearFilter}
+              onFocus={() => setFocused('filter-clear')}
+              onBlur={() => setFocused(null)}
+            >
+              Clear filter
+            </button>
+          </div>
+        )
       )}
     </div>
   );
@@ -285,102 +439,6 @@ function useStoredDocument() {
   return { stored, unread };
 }
 
-/**
- * Where the focus goes as the list is drawn (G32): where a change asked (`ask`), once it is drawn; else, when the
- * control that had it went (a pencil with its row, *Fix in text*, Undo with its confirmation or for a refusal,
- * the editor), the view's control nearest `line`, the line it was last at; else the control that kept it stays
- * in view. Keyed to what can go, not run on every render: the accessibility pass blurs each control on purpose.
- * `onMoved` is called as it moves the focus, since a control that went took no blur with it.
- */
-function useFocusKeeping(root: RefObject<HTMLElement | null>, own: RefObject<HTMLElement | null>, entries: readonly ListEntry[], confirmed: Confirmed | null, onMoved: () => void) {
-  const request = useRef<FocusRequest | null>(null);
-  const line = useRef(1);
-  // Whether the focus was last inside the view, so a control of the view that goes gives it back there.
-  const held = useRef(false);
-  useLayoutEffect(() => {
-    const view = root.current;
-    const asked = request.current;
-    request.current = null;
-    if (view === null) return;
-    const active = document.activeElement;
-    // A row control that keeps the focus has the line it is now drawn at.
-    const row = active?.closest<HTMLElement>('li[data-line]');
-    if (row !== null && row !== undefined && view.contains(row)) line.current = Number(row.dataset.line);
-    const lost = held.current && active === document.body;
-    // A request still waiting for its row is due while the focus stays where it went meanwhile.
-    const due = asked !== null && (asked.meanwhile === undefined || active === asked.meanwhile || active === document.body);
-    if (!due && !lost) {
-      // The control that keeps the focus stays in view as lines around it come and go (G32).
-      if (active instanceof HTMLElement && view.contains(active)) active.scrollIntoView({ block: 'nearest' });
-      return;
-    }
-    const to = due ? asked.to : { line: line.current };
-    let target = to === 'undo' && offersUndo(confirmed) ? (own.current?.querySelector<HTMLElement>('button') ?? undefined) : undefined;
-    if (target === undefined) {
-      const at = to === 'undo' ? line.current : to.line;
-      target = rowControl(view, at) ?? undefined;
-      if (target === undefined) {
-        target = nearestControl(view, at, own.current);
-        // Once: the read that lists a line the change added is the next one.
-        if (due && asked.meanwhile === undefined && target !== undefined) request.current = { to, meanwhile: target };
-      }
-    }
-    if (target !== undefined && target !== active) {
-      onMoved();
-      target.focus();
-    }
-    // Its Undo in view after the change, beside the row that has the focus (G15).
-    if (due) own.current?.scrollIntoView({ block: 'nearest' });
-  }, [entries, confirmed]);
-  return {
-    line,
-    ask: (to: FocusRequest['to']) => (request.current = { to }),
-    watch: {
-      onFocus: () => (held.current = true),
-      onBlur: (event: FocusEvent) => {
-        if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) held.current = false;
-      },
-    },
-  };
-}
-
-/**
- * Brings a move's confirmation into view below the editor once the read lists the moved line where the move
- * put it (`place`, the editor's), the focus staying, in view, on the control that moved it (G15, G32).
- */
-function useMoveRevealing(own: RefObject<HTMLElement | null>, place: Place | null) {
-  const due = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    if (due.current === null || place?.line !== due.current) return;
-    due.current = null;
-    own.current?.scrollIntoView({ block: 'nearest' });
-    if (document.activeElement instanceof HTMLElement) document.activeElement.scrollIntoView({ block: 'nearest' });
-  }, [own, place]);
-  return (line: number) => {
-    due.current = line;
-  };
-}
-
-/**
- * One-shot popup focus handoff (G32): when the List view's initial async storage read resolves in the popup,
- * moves focus to its first interactive control only if focus is still on the active settings tab or document body,
- * never stealing focus the user already moved elsewhere or firing again on later redraws.
- */
-function useInitialPopupFocus(root: RefObject<HTMLElement | null>, enabled: boolean, ready: boolean) {
-  const done = useRef(false);
-  useLayoutEffect(() => {
-    if (!enabled || !ready || done.current) return;
-    done.current = true;
-    const view = root.current;
-    if (view === null) return;
-    const active = document.activeElement;
-    if (active !== document.body && !active?.matches('.settings-nav [aria-current="page"]')) return;
-    const controls = view.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [tabindex]');
-    const first = [...controls].find((control) => control.tabIndex >= 0 && !control.matches(':disabled'));
-    first?.focus();
-  }, [root, enabled, ready]);
-}
-
 /** `actions` as one object that is the same on every render and calls the latest of each, so the list is drawn again only when what it shows changes. */
 function useLatest(actions: ListActions): ListActions {
   const latest = useRef(actions);
@@ -413,24 +471,4 @@ function useLatest(actions: ListActions): ListActions {
 function lineNow(items: readonly ListItem[], focused: FocusedRow): RowControl | null {
   const item = items.find((each) => each.key === focused.key);
   return item === undefined ? null : { control: focused.control, line: item.line };
-}
-
-/** The control of the row of `line` in `view`, a pencil or *Fix in text*; null while no row lists that line. */
-function rowControl(view: HTMLElement, line: number): HTMLElement | null {
-  return view.querySelector<HTMLElement>(`li[data-line="${line}"] button`);
-}
-
-/**
- * The row control nearest `line` in `view`, at it or above, else the first; with none, Undo while it is
- * offered, else the control just before the view, where Shift+Tab from it would go.
- */
-function nearestControl(view: HTMLElement, line: number, confirmation: HTMLElement | null): HTMLElement | undefined {
-  const rows = [...view.querySelectorAll<HTMLElement>('li[data-line]')];
-  const row = rows.filter((each) => Number(each.dataset.line) <= line).at(-1) ?? rows[0];
-  return row?.querySelector<HTMLElement>('button') ?? confirmation?.querySelector<HTMLElement>('button') ?? controlBefore(view);
-}
-
-function controlBefore(view: HTMLElement): HTMLElement | undefined {
-  const controls = [...document.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]')];
-  return controls.filter((control) => control.tabIndex >= 0 && view.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_PRECEDING).at(-1);
 }

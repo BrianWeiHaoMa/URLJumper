@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { DraftName } from '../draft';
 import { followStoredTheme } from '../preferences';
+import { syncOptionsScrollClearance, useListReturn, type ListReturnTarget } from '../settings/list-scroll';
 import { hasTransientFragmentParams, type DraftTransferRequest } from '../settings/session-draft';
 import {
   settingsDestination,
@@ -18,9 +19,9 @@ import {
   type SwitchGuard,
 } from '../settings/settings-view';
 import { SettingsNav } from '../settings/SettingsNav';
-import { SETTINGS_VIEWS, TEXT_VIEW } from '../settings/views';
+import { LIST_VIEW, SETTINGS_VIEWS, TEXT_VIEW } from '../settings/views';
 
-type Destination = { view: SettingsView; line: number | undefined; draft: DraftName | undefined; text?: string };
+type Destination = { view: SettingsView; line: number | undefined; draft: DraftName | undefined; text?: string; listReturn?: ListReturnTarget };
 
 export function OptionsPage() {
   const initial = useRef<Destination | null>(null);
@@ -38,6 +39,7 @@ export function OptionsPage() {
   const [transferDraft, setTransferDraft] = useState<DraftTransferRequest | undefined>(() =>
     initial.current!.draft === undefined ? undefined : { draft: initial.current!.draft, id: 1 },
   );
+  const { listReturn, stage: stageListReturn, onAcceptedView: onAcceptedListReturnView, consume: consumeListReturn } = useListReturn();
   // Last accepted canonical hash (kept untouched on initial mount when bare, while stripping transient handoff params).
   const initialCanonical = hasTransientFragmentParams(location.hash)
     ? settingsFragment(initial.current.view.id, initial.current.view.id === TEXT_VIEW.id ? initial.current.line : undefined)
@@ -51,21 +53,18 @@ export function OptionsPage() {
   // Where in the header the view shown puts its own controls, once drawn.
   const [viewControls, setViewControls] = useState<HTMLElement | null>(null);
   const headerRef = useRef<HTMLElement>(null);
-  // Keep keyboard focus and scrollIntoView visibly below the sticky header, even if the header wraps on narrow viewports (G32).
+  // Keep keyboard focus and scrollIntoView visibly below the sticky header and List filter bar, even if they wrap on narrow viewports (G32).
   useLayoutEffect(() => {
     const header = headerRef.current;
     if (header === null) return;
-    const syncClearance = () => {
-      const sticky = getComputedStyle(header).position === 'sticky';
-      document.documentElement.style.scrollPaddingTop = sticky ? `${Math.ceil(header.getBoundingClientRect().height) + 12}px` : '';
-    };
-    syncClearance();
-    const observer = new ResizeObserver(syncClearance);
+    const sync = () => syncOptionsScrollClearance();
+    sync();
+    const observer = new ResizeObserver(sync);
     observer.observe(header);
-    window.addEventListener('resize', syncClearance);
+    window.addEventListener('resize', sync);
     return () => {
       observer.disconnect();
-      window.removeEventListener('resize', syncClearance);
+      window.removeEventListener('resize', sync);
       document.documentElement.style.scrollPaddingTop = '';
     };
   }, []);
@@ -117,6 +116,11 @@ export function OptionsPage() {
         caretId.current += 1;
         setCaretLine({ line, id: caretId.current, text, direct: draft !== undefined ? true : undefined });
       } else setCaretLine(undefined);
+      if (view.id === TEXT_VIEW.id && destination.listReturn !== undefined) {
+        stageListReturn(destination.listReturn);
+      } else {
+        onAcceptedListReturnView(view.id === LIST_VIEW.id);
+      }
       setShown(view);
     };
     const decline = () => {
@@ -138,7 +142,8 @@ export function OptionsPage() {
   }, []);
 
   const show = (view: SettingsView) => requestDestination({ view, line: undefined, draft: undefined }, 'nav');
-  const showTextView = (line: number, text?: string) => requestDestination({ view: TEXT_VIEW, line, text, draft: undefined }, 'nav');
+  const showTextView = (line: number, text?: string, ret?: ListReturnTarget) =>
+    requestDestination({ view: TEXT_VIEW, line, text, draft: undefined, listReturn: ret }, 'nav');
   const { View } = shown;
 
   return (
@@ -155,6 +160,8 @@ export function OptionsPage() {
           headerControls={viewControls}
           headerLabels
           caretLine={caretLine}
+          listReturn={listReturn}
+          onListReturnConsumed={consumeListReturn}
           transferDraft={transferDraft}
           warnOnUnload
           showTextView={showTextView}

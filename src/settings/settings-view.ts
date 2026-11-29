@@ -7,6 +7,7 @@
 // ask before another is shown in its place (`guardSwitch`).
 import type { ComponentType } from 'react';
 import type { DraftName } from '../draft';
+import type { ListReturnRequest, ListReturnTarget } from './list-scroll';
 import { draftInFragment, type DraftTransferRequest } from './session-draft';
 
 /** A host's request to select 1-based `line` in the Text view; each accepted navigation carries a fresh `id`. */
@@ -41,8 +42,12 @@ export interface SettingsViewProps {
    * the Text view applies once per `id`.
    */
   caretLine?: CaretLineRequest;
-  /** Shows the host's own Text view with the caret on the stored document's line N (carrying optional in-memory source text for drift-safe jumps): the List view's *Fix in text*. */
-  showTextView?(line: number, text?: string): void;
+  /** Shows the host's own Text view with the caret on the stored document's line N (carrying optional in-memory source text and List return state): the List view's *Fix in text*. */
+  showTextView?(line: number, text?: string, listReturn?: ListReturnTarget): void;
+  /** One-shot List return request from *Fix line N in text*, applied once per `id` on accepted return to List. */
+  listReturn?: ListReturnRequest;
+  /** Marks a `listReturn` request consumed so later List visits do not re-fire it. */
+  onListReturnConsumed?(id: number): void;
   /**
    * In the popup alone: the tab it was opened on, with its address when Chrome granted it (E5), which the
    * Text view's *Copy tab URL* copies, as do the ones in the List view's *Add mapping* form and row editor

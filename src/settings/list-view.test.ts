@@ -95,6 +95,11 @@ test("the footer names the line of a row's control and Add mapping's form, and s
   expect(whatEnterDoes('undo', { ...none, confirmed, undoing: true })).toBe('Undoing · Enter does nothing until it is stored');
   expect(whatEnterDoes(null, { ...none, editorSays: 'Enter saves line 3' })).toBe('Enter saves line 3');
   expect(whatEnterDoes(null, none)).toBe('Enter does nothing');
+  expect(whatEnterDoes('filter-input', none)).toBe('Enter does nothing');
+  expect(whatEnterDoes('filter-section', none)).toBe('Enter chooses a section');
+  expect(whatEnterDoes('filter-clear', none)).toBe('Enter clears the filter');
+  expect(whatEnterDoes('filter-unreadable', none)).toBe('Enter filters to unreadable lines');
+  expect(whatEnterDoes('filter-unreadable', { ...none, unreadableOnly: true })).toBe('Enter turns off the unreadable filter');
 });
 
 test('numberColumnDigits scales from at least 3 digits to the document max line number', () => {

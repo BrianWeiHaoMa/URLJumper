@@ -81,7 +81,7 @@ export function AddMapping({
   // form taller than the view opening part way down.
   useLayoutEffect(() => {
     if (open) form.current?.scrollIntoView({ block: 'nearest' });
-    else if (cancelled.current && restoreFocusOnCancel) control.current?.focus();
+    else if (cancelled.current && restoreFocusOnCancel) control.current?.focus({ preventScroll: true });
     cancelled.current = false;
   }, [open, restoreFocusOnCancel]);
 

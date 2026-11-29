@@ -28,6 +28,10 @@ html:has(.options-header) {
 
 /* On very short viewports where a sticky header would consume the viewport, let it scroll away so focused rows stay visible (G32). */
 @media (max-height: 260px) {
+  html:has(.options-header) {
+    scroll-padding-top: 0 !important;
+  }
+
   .options-header {
     position: static;
   }
