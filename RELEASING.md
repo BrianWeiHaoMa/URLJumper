@@ -10,12 +10,12 @@ A release is the Web Store package built from a tagged commit of `main`, uploade
 4. If the popup or a settings view changed in a way a store screenshot shows, redraw the listing's media: `npm run build`, then `node scripts/web-store-media.ts` (Linux with Xvfb, xdotool, ImageMagick, and openssl installed; the script names what is missing), and look at every image under `web-store/`. Update `web-store/listing.md` where the description or a caption no longer matches the product.
 5. Run every check: `npm ci && npm test && npm run e2e`. The last also writes `release/URLJumper.zip`. CI runs the same on every push.
 6. Load `dist/` unpacked (`README.md`, *Load it unpacked*) and try the release by hand, for what the checks cannot see: a real Alt+N and Alt+Shift+N on your keyboard, a jump, Name this page, `uj` and a name in the address bar, the settings page, and the popup on a display scaled at 125% if you have one.
-7. Stage everything the release changes and commit on `main`: `git add -A && git commit -m "URLJumper <version>"`.
+7. Stage only the named files the release changed and commit on `main`: `git add manifest.config.ts CHANGELOG.md web-store/ && git commit -m "URLJumper <version>"` (include `public/icons/` or any other modified public file by name).
 
 ## 2. Tag and publish on GitHub
 
 1. `git tag -a v<version> -m "URLJumper <version>"`, then `git push origin main v<version>`.
-2. The Release workflow (`.github/workflows/release.yml`) runs on the tag: the checks, a check that the tag names the manifest's version, and a GitHub release with `URLJumper.zip` attached and the version's `CHANGELOG.md` section as its notes (the workflow fails when that section is missing). Without it, `npm run package` on the tagged commit and `gh release create v<version> release/URLJumper.zip` do the same.
+2. The Release workflow (`.github/workflows/release.yml`) runs on the tag: an early check that the tag matches `manifest.config.ts` and has a unique non-blank `CHANGELOG.md` section, all unit and end-to-end checks under read-only permissions, and then a separate publish job that creates a GitHub release with the verified `URLJumper.zip` attached and that `CHANGELOG.md` section as its notes. Without it, `npm run package` on the tagged commit, `node scripts/validate-release.ts v<version> release-notes.md dist/manifest.json`, and `gh release create v<version> release/URLJumper.zip --title "URLJumper <version>" --notes-file release-notes.md` do the same.
 
 ## 3. Upload to the Chrome Web Store
 

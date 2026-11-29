@@ -38,8 +38,8 @@ export function Pencil({ name, waiting = false, shortcut, onEdit, onFocusChange,
       onMouseLeave={onHoverChange ? () => onHoverChange(false) : undefined}
     >
       <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
-        <path d="M2.5 13.5 3.3 10.2 10.9 2.6a1.2 1.2 0 0 1 1.7 0l.8.8a1.2 1.2 0 0 1 0 1.7L5.8 12.7Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-        <path d="M9.6 3.9 12.1 6.4" fill="none" stroke="currentColor" strokeWidth="1.6" />
+        <path d="M2.5 13.5 3.3 10.2 10.9 2.6a1.2 1.2 0 0 1 1.7 0l.8.8a1.2 1.2 0 0 1 0 1.7L5.8 12.7Z" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinejoin="round" />
+        <path d="M9.6 3.9 12.1 6.4" fill="none" stroke="currentColor" strokeWidth="1.65" />
       </svg>
     </button>
   );

@@ -167,8 +167,8 @@ export function PopupSettings({ tabUrl, windowId, tabId, opensOn, registerBefore
           onBlur={() => setFocused(null)}
         >
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
-            <path d="M6.5 3.5h-3v9h9v-3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M9.5 2.5h4v4M13.5 2.5 8 8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M6.5 3.5h-3v9h9v-3" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M9.5 2.5h4v4M13.5 2.5 8 8" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
       </header>
@@ -218,10 +218,15 @@ export function SettingsGear({ disabled = false, onClick, onFocusChange }: Setti
       onBlur={() => onFocusChange(false)}
     >
       <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
-        <circle cx="8" cy="8" r="3.4" fill="none" stroke="currentColor" strokeWidth="2.2" />
-        {[0, 45, 90, 135, 180, 225, 270, 315].map((angle) => (
-          <rect key={angle} x="6.9" y="0.8" width="2.2" height="3.4" rx="0.6" fill="currentColor" transform={`rotate(${angle} 8 8)`} />
-        ))}
+        <path
+          d="M6.8 1.75h2.4l.4 1.65c.45.16.87.4 1.25.7l1.62-.48 1.2 2.08-1.22 1.17c.05.37.05.75 0 1.12l1.22 1.17-1.2 2.08-1.62-.48c-.38.3-.8.54-1.25.7l-.4 1.65H6.8l-.4-1.65a4.6 4.6 0 0 1-1.25-.7l-1.62.48-1.2-2.08 1.22-1.17a4.6 4.6 0 0 1 0-1.12L2.33 5.7l1.2-2.08 1.62.48c.38-.3.8-.54 1.25-.7Z"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.65"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <circle cx="8" cy="8" r="2.15" fill="none" stroke="currentColor" strokeWidth="1.65" />
       </svg>
     </button>
   );

@@ -36,6 +36,7 @@ function readPngHeader(filePath: string): {
   hasTrns: boolean;
   hasIdat: boolean;
   hasIendAtEof: boolean;
+  dateMetadataChunks: string[];
 } {
   const bytes = fs.readFileSync(filePath);
   expect(bytes.subarray(0, 8).equals(PNG_SIGNATURE), `${path.basename(filePath)} PNG signature`).toBe(true);
@@ -48,20 +49,28 @@ function readPngHeader(filePath: string): {
   let hasTrns = false;
   let hasIdat = false;
   let hasIendAtEof = false;
+  const dateMetadataChunks: string[] = [];
   let offset = 8;
   while (offset + 12 <= bytes.length) {
     const length = bytes.readUInt32BE(offset);
     if (offset + 12 + length > bytes.length) break;
     const type = bytes.subarray(offset + 4, offset + 8).toString('ascii');
+    const data = bytes.subarray(offset + 8, offset + 8 + length);
     if (type === 'tRNS') hasTrns = true;
     if (type === 'IDAT' && length > 0) hasIdat = true;
+    if (type === 'tIME') dateMetadataChunks.push('tIME');
+    if (type === 'tEXt' || type === 'zTXt' || type === 'iTXt') {
+      const nul = data.indexOf(0);
+      const keyword = (nul >= 0 ? data.subarray(0, nul) : data).toString('latin1');
+      if (/^date:/i.test(keyword)) dateMetadataChunks.push(`${type}:${keyword}`);
+    }
     offset += 12 + length;
     if (type === 'IEND') {
       hasIendAtEof = length === 0 && offset === bytes.length;
       break;
     }
   }
-  return { width, height, bitDepth, colorType, hasTrns, hasIdat, hasIendAtEof };
+  return { width, height, bitDepth, colorType, hasTrns, hasIdat, hasIendAtEof, dateMetadataChunks };
 }
 
 function pasteableDescription(listingMarkdown: string): string {
@@ -85,6 +94,7 @@ test.describe('Chrome Web Store media and listing', () => {
         hasTrns: false,
         hasIdat: true,
         hasIendAtEof: true,
+        dateMetadataChunks: [],
       });
       hashes.add(createHash('sha256').update(fs.readFileSync(filePath)).digest('hex'));
     }

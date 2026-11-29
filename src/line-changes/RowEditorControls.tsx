@@ -142,7 +142,7 @@ export function EditorButtons({ anchor, copyLinkLabel, copyLinkCopied, offersOpe
                     'Moving…'
                   ) : (
                     <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
-                      <path d={MOVE_ARROW[direction]} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                      <path d={MOVE_ARROW[direction]} fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
                   )}
                 </button>

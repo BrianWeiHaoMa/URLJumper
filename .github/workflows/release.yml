@@ -1,47 +1,66 @@
-# A tag v<version>: every check on the tagged commit, a check that the tag names the manifest's version, and a
-# GitHub release carrying release/URLJumper.zip, the Web Store upload, with the version's CHANGELOG.md section
-# as its notes. RELEASING.md says what comes before and after.
+# A tag v<version> (or a pull request verifying the check job): early validation that the tag matches
+# manifest.config.ts and has a unique non-blank CHANGELOG.md section, every unit and end-to-end check
+# under read-only permissions, and then a separate publish job that attaches the verified release
+# archive and notes to the GitHub release. RELEASING.md says what comes before and after.
 name: Release
 
 on:
   push:
     tags: ['v*']
+  pull_request:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  check:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: npm
+      - name: Validate release tag and CHANGELOG.md early
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: node scripts/validate-release.ts "$GITHUB_REF_NAME" release-notes.md
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm test
       - run: npm run e2e
-      - name: Check that the tag names the manifest's version
-        run: |
-          version=$(node -p "JSON.parse(require('fs').readFileSync('dist/manifest.json', 'utf8')).version")
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "the tag is $GITHUB_REF_NAME but the manifest's version is $version"
-            exit 1
-          fi
-      - name: Take the release notes from CHANGELOG.md
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          awk -v v="$version" '/^## /{p = ($2 == v); next} p' CHANGELOG.md > release-notes.md
-          if [ ! -s release-notes.md ]; then
-            echo "CHANGELOG.md has no section headed '## $version'"
-            exit 1
-          fi
+      - name: Verify built manifest version matches tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: node scripts/validate-release.ts "$GITHUB_REF_NAME" release-notes.md dist/manifest.json
+      - name: Upload verified release bundle
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-bundle
+          path: |
+            release/URLJumper.zip
+            release-notes.md
+          if-no-files-found: error
+
+  publish:
+    needs: check
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified release bundle
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-bundle
+          path: release-bundle
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" release/URLJumper.zip --title "URLJumper ${GITHUB_REF_NAME#v}" --notes-file release-notes.md
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" release-bundle/release/URLJumper.zip --title "URLJumper ${GITHUB_REF_NAME#v}" --notes-file release-bundle/release-notes.md

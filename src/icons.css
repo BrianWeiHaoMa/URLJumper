@@ -1,5 +1,5 @@
-/* A header's icon button (G7): square around its 16-pixel icon, as tall as the chip beside it, its 18-pixel
-   line. Every color is a token of src/theme.css. */
+/* A header's icon button (G7): square around its 16-pixel icon, matching its header's control height.
+   Every color is a token of src/theme.css. */
 .icon-button {
   flex: none;
   display: flex;
@@ -7,12 +7,16 @@
   justify-content: center;
   box-sizing: border-box;
   height: 28px;
-  padding: 0 7px;
+  padding: 0;
   color: var(--text-primary);
   background: var(--bg-control);
   border: 1px solid var(--line-control);
   border-radius: 6px;
   cursor: pointer;
+}
+
+.icon-button:not(.icon-button-labeled) {
+  width: 28px;
 }
 
 .icon-button-labeled {

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { checkAccessibilityInBothSchemes } from './accessibility.ts';
+import manifestConfig from '../manifest.config.ts';
 import { distDir, launchChrome, waitForStoredKey, type LoadedExtension } from './extension-launch.ts';
 import { listViewInPopup, listViewOnOptionsPage } from './list-view.ts';
 import { checkFit } from './popup-fit.ts';
@@ -234,6 +235,14 @@ export function shownTheme(page: Page): Promise<'dark' | 'light'> {
     const [r, g, b] = getComputedStyle(document.body).backgroundColor.match(/\d+/g)!.map(Number) as [number, number, number];
     return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128 ? 'dark' : 'light';
   });
+}
+
+/** The extension version declared in `manifest.config.ts`, read dynamically so version bumps do not require editing specs. */
+export function manifestVersion(): string {
+  if (typeof manifestConfig === 'object' && manifestConfig !== null && 'version' in manifestConfig && typeof manifestConfig.version === 'string') {
+    return manifestConfig.version;
+  }
+  throw new Error('manifest.config.ts does not export a static manifest version');
 }
 
 function escapeHtml(text: string) {

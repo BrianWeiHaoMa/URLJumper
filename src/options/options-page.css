@@ -48,6 +48,15 @@ html:has(.options-header) {
   flex: 1;
 }
 
+.options-bar .settings-nav-view,
+.options-bar .icon-button {
+  height: 30px;
+}
+
+.options-bar .icon-button:not(.icon-button-labeled) {
+  width: 30px;
+}
+
 /* The view's controls sit in the bar as its own items: an empty place takes no room and adds no gap. */
 .options-view-controls {
   display: contents;

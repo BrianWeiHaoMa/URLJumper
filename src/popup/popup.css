@@ -54,8 +54,22 @@
   background: var(--bg-control);
   border: 1px solid var(--line-control);
   border-radius: 6px;
-  padding: 4px 10px;
+  padding: 7px 10px;
   cursor: pointer;
+}
+
+/* Content-box sizing matches `.search-box` so 1px border snapping keeps all `.search-bar` controls
+   equal in whole device pixels at both 100% (34px) and 125% (42 device px = 33.6 CSS px) displayScale. */
+.search-bar .icon-button:not(.icon-button-labeled) {
+  box-sizing: content-box;
+  width: 16px;
+  height: 16px;
+  padding: 8px;
+}
+
+.form-header .icon-button:not(.icon-button-labeled) {
+  width: 32px;
+  height: 32px;
 }
 
 .chip:hover {
@@ -99,12 +113,14 @@
 
 .header-back {
   flex: none;
+  box-sizing: border-box;
+  height: 32px;
   font: inherit;
   color: var(--text-primary);
   background: var(--bg-control);
   border: 1px solid var(--line-control);
   border-radius: 6px;
-  padding: 4px 10px;
+  padding: 0 10px;
   cursor: pointer;
 }
 

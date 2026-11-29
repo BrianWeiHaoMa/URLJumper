@@ -57,8 +57,8 @@ export function Import({ header, showLabel = false, onImport, onFocusChange }: I
             onBlur={() => onFocusChange(false)}
           >
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
-              <path d="M2.5 10v3.5h11V10" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M8 2.5v7.5M5 7l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M2.5 10v3.5h11V10" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M8 2.5v7.5M5 7l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
             {showLabel && <span className="icon-button-label">Import…</span>}
           </button>,
