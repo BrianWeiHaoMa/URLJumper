@@ -150,6 +150,7 @@ export function PopupSettings({ tabUrl, windowId, tabId, opensOn, registerBefore
 
   return (
     <main className="popup" ref={layout.root}>
+      <h1 className="sr-only">URLJumper settings</h1>
       <header className="settings-bar">
         <button type="button" className="settings-bar-button" onClick={() => void handleBack()} onFocus={() => setFocused('back')} onBlur={() => setFocused(null)}>
           Back

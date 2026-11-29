@@ -131,7 +131,7 @@ test("after a real update from 1.3.0, activating the first popup's notice opens 
   const opened = extension.context.waitForEvent('page', { predicate: (tab) => tab.url() === extension.url('whats-new.html') });
   await closingPopup(popup, () => upgradeNotice(popup).open.click());
   const whatsNew = await opened;
-  await expect(whatsNew).toHaveTitle("What's new in URLJumper 2.0");
+  await expect(whatsNew).toHaveTitle("What's new in URLJumper");
   await expect(whatsNew.getByRole('listitem')).toHaveCount(5);
   await expect.poll(() => extension.readStorage()).toEqual(before);
   await expectNoNotice(await extension.clickToolbarButton(page));

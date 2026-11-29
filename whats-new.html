@@ -2,12 +2,16 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>What's new in URLJumper 2.0</title>
+    <title>What's new in URLJumper</title>
   </head>
   <body>
     <main class="whats-new">
-      <h1 class="whats-new-title">What's new in URLJumper 2.0</h1>
-      <p class="whats-new-intro">Your mappings are as you left them, and so are your theme and your shortcuts if you updated from version 1.1.0 or later. The popup lists your mappings in the order it always has. Here is what is new.</p>
+      <h1 class="whats-new-title">What's new in URLJumper</h1>
+      <p class="whats-new-intro">
+        If you updated from version 1.x, your mappings are as you left them, and so are your theme and your shortcuts from
+        version 1.1.0 or later; the popup keeps listing your mappings in document order until you change it. Here is what is
+        new in URLJumper 2.
+      </p>
       <ul class="whats-new-items">
         <li>
           <h2>A name typed in full comes first</h2>
@@ -27,10 +31,10 @@
         <li>
           <h2>Name this page</h2>
           <p>
-            Give the page you are on a name, and next time type that name to return to it. Use the <em>Name this page</em>
-            shortcut, suggested as <kbd>Alt+Shift+N</kbd>; where something else already uses that key, Chrome leaves the
-            shortcut unassigned, and Chrome's shortcuts page (chrome://extensions/shortcuts) shows the key it has and lets
-            you choose one. Or right-click a page and choose <em>Name this page in URLJumper</em>, or a link and choose
+            Give the page you are on a name, and next time type that name to return to it. Use the popup's <code>+</code>
+            button, or the <em>Name this page</em> shortcut, suggested as <kbd>Alt+Shift+N</kbd> (where Chrome or another
+            program already uses that key, Chrome leaves it unassigned and lets you choose one on its shortcuts page). Or
+            right-click a page and choose <em>Name this page in URLJumper</em>, or a link and choose
             <em>Name this link in URLJumper</em>. And when what you type in the popup matches no name, its last row offers
             to name the page you are on with it.
           </p>
@@ -39,18 +43,24 @@
           <h2>The keyword <kbd>uj</kbd> in the address bar</h2>
           <p>
             In Chrome's address bar, type <kbd>uj</kbd>, a space, and a name: Chrome suggests your mappings, in the order
-            the popup lists them, and Enter opens one.
+            the popup lists them, and Enter opens one. When nonblank text matches no mapping, Enter searches with your
+            default search engine.
           </p>
         </li>
         <li>
           <h2>Smart order</h2>
           <p>
-            Smart order lists the mappings you used recently first. It is off for you, so your list keeps the order of
-            your document. To turn it on, choose <em>Smart order</em> in Preferences, in the popup's settings (the gear)
-            or on the settings page.
+            Smart order lists the mappings you used recently first. It starts off after an upgrade from 1.x, so your list
+            keeps the order of your document. To turn it on or off, choose <em>Smart order</em> or <em>Document order</em> in
+            Preferences, in the popup's settings (the gear) or on the settings page.
           </p>
         </li>
       </ul>
+      <div class="whats-new-actions">
+        <button type="button" id="open-shortcuts" class="whats-new-button">Open Chrome shortcuts</button>
+        <button type="button" id="open-preferences" class="whats-new-button">Open Preferences</button>
+      </div>
+      <p id="whats-new-alert" class="whats-new-alert" role="alert" hidden></p>
     </main>
     <script type="module" src="/src/whats-new/main.ts"></script>
   </body>

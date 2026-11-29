@@ -2,8 +2,21 @@
 // Composition, "Settings views"): focuses and updates an `options.html` tab already open in the invoking
 // window instead of opening duplicates, leaving other windows' settings tabs untouched, using only
 // `chrome.runtime.getContexts({ contextTypes: ['TAB'] })` (no extra permission).
+import { chromeMessage } from '../requests';
 import { draftInFragment } from './session-draft';
 import { lineInFragment } from './settings-view';
+
+/** Chrome's page for changing extensions' shortcuts (E6, F5); an extension link cannot navigate there directly. */
+export const CHROME_SHORTCUTS_URL = 'chrome://extensions/shortcuts';
+
+/** Opens Chrome's shortcuts page in a new tab, rejecting with a user-facing message on Chrome failure. */
+export async function openChromeShortcuts(): Promise<void> {
+  try {
+    await chrome.tabs.create({ url: CHROME_SHORTCUTS_URL });
+  } catch (error: unknown) {
+    throw new Error(`Chrome's shortcuts page did not open. Chrome said: ${chromeMessage(error)}`);
+  }
+}
 
 let repeatedJump = 0;
 

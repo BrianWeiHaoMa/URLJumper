@@ -5,15 +5,14 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { argumentPieces, fillArgument, isArgumentAlias } from '../document/argument';
 import { rowMatch, type MatchSpan, type SearchRow } from '../document/search';
+import { rowId } from './row-id';
 
 const ARGUMENT_HINT = 'Space + text → %s';
 
 /** A row that lists a mapping: every row but the Name row. */
 export type MappingRow = Exclude<SearchRow, { group: 'name' }>;
 
-export function rowId(index: number): string {
-  return `row-${index}`;
-}
+export { rowId };
 
 interface RowProps {
   row: SearchRow;
@@ -34,7 +33,7 @@ export function Row({ row, typed, index, count, selected, pencilHovered = false,
   const classes = row.group === 'name' ? 'row' : pencilHovered ? 'row has-pencil pencil-hovered' : 'row has-pencil';
   return (
     <li
-      id={rowId(index)}
+      id={rowId(row)}
       // A mapping row's name leaves room for its pencil, drawn over the row from outside the list (RowPencils.tsx).
       className={classes}
       role="option"

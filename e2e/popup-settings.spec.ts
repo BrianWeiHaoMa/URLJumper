@@ -59,6 +59,7 @@ test('from search the keyboard reaches the gear and opens settings on a control,
     [() => theme(popup), 'The arrow keys choose · Enter does nothing'],
     [() => opensOn(popup), 'The arrow keys choose · Enter does nothing'],
     [() => changeShortcuts(popup), "Enter opens Chrome's shortcuts page"],
+    [() => popup.getByRole('button', { name: "What's new", exact: true }), "Enter opens what's new in a new tab"],
   ];
   for (const [control, says] of along) {
     await popup.keyboard.press('Tab');

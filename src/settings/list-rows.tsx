@@ -138,7 +138,7 @@ function ListRowEditor({ line, stored, editor, offersTabUrl, tabUrl, nameField, 
   const copyFeedback = useCopyFeedback();
   return (
     <li className="list-editor" onInput={actions.typed}>
-      <p className="list-editor-heading">Editing line {line}</p>
+      <h2 className="list-editor-heading">Editing line {line}</h2>
       {/* Above the fields, as in the Add mapping form, for a URL to paste over the line's own. */}
       {offersTabUrl && (
         <div className="settings-action list-editor-copy">

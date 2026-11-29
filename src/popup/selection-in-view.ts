@@ -5,7 +5,6 @@
 // is the one shown again once it is back in view, and no key acts on a row they cannot see. Up, Down, a new
 // list, and the search box's focus bring the selected row into view (`bringIntoView`).
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { rowId } from './Row';
 
 /** Layout rounds: an edge within half a pixel of the view's is on it. */
 const ROUNDING = 0.5;
@@ -35,17 +34,24 @@ export interface SelectionInView {
 }
 
 /**
- * Search's selection, `selected` (an index into the list, its row drawn with `rowId`), shown only while its
- * row is visible in `view`: read after every render, at every scroll of the view and change of its size, and
- * at each key, since a scroll lands frames after the key that asked for it.
+ * Search's selection, `selected` (an index into the list, its row drawn with `selectedId`), shown only while
+ * its row is visible in `view`: read after every render, at every scroll of the view and change of its size,
+ * and at each key, since a scroll lands frames after the key that asked for it.
  */
-export function useSelectionInView(view: RefObject<HTMLElement | null>, selected: number | null, focusBack: RefObject<HTMLElement | null>): SelectionInView {
+export function useSelectionInView(
+  view: RefObject<HTMLElement | null>,
+  selected: number | null,
+  selectedId: string | null,
+  focusBack: RefObject<HTMLElement | null>,
+): SelectionInView {
   const [visible, setVisible] = useState(true);
   const latest = useRef(selected);
   latest.current = selected;
+  const latestId = useRef(selectedId);
+  latestId.current = selectedId;
 
   const read = useCallback(() => {
-    const row = latest.current === null ? null : document.getElementById(rowId(latest.current));
+    const row = latestId.current === null ? null : document.getElementById(latestId.current);
     const area = view.current;
     const now = row !== null && area !== null && area.contains(row) && visibleIn(row.getBoundingClientRect(), area.getBoundingClientRect());
     setVisible(now);
@@ -74,7 +80,7 @@ export function useSelectionInView(view: RefObject<HTMLElement | null>, selected
     shown: visible ? selected : null,
     actedOn: () => (read() ? latest.current : null),
     bringIntoView: () => {
-      const row = latest.current === null ? null : document.getElementById(rowId(latest.current));
+      const row = latestId.current === null ? null : document.getElementById(latestId.current);
       const area = view.current;
       if (row === null || area === null) return;
       row.scrollIntoView({ block: 'nearest' });

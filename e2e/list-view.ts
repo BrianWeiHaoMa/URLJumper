@@ -21,7 +21,7 @@ export function listView(page: Page) {
     notes: list.locator('.list-note'),
     /** The raw text of each unreadable row. */
     raw: list.locator('.list-raw'),
-    headings: list.getByRole('heading'),
+    headings: list.locator('.list-heading').getByRole('heading'),
     /** The pencils, each named `Edit "‹name›"`, in document order. */
     pencils: list.locator('.list-row').getByRole('button', { name: /^Edit "/s }),
     /** The pencil of the mapping named `name`. */

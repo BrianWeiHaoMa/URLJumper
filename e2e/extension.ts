@@ -14,7 +14,15 @@ import { keptRelease1xBuild, withRelease1x, type Release1x } from './upgrade-fro
 
 export { expect } from '@playwright/test';
 export { addressBar, chromeShows, makeDefaultSearchEngine, type AddressBar, type AddressBarInput, type ChromeRow, type Disposition, type TestSearchEngine } from './address-bar.ts';
-export { checkAccessibility, checkAccessibilityInBothSchemes, focusDrawn } from './accessibility.ts';
+export {
+  checkAccessibility,
+  checkAccessibilityInBothSchemes,
+  expectFocusTransition,
+  expectLiveAnnouncement,
+  focusDrawn,
+  watchLiveRegions,
+  type LiveAnnouncement,
+} from './accessibility.ts';
 export { distDir, type LoadedExtension, type RequestPage } from './extension-launch.ts';
 export { boxEdgeDrawnWhole, checkFit, fieldDrawnWhole, textAreaEdgeDrawnWhole } from './popup-fit.ts';
 export { assignedShortcuts, assignShortcut, createMenuItemAgain, followTabFocus, menuItemExists, recordWorkerCalls, removeMenuItems } from './menus-and-shortcuts.ts';

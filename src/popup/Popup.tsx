@@ -61,7 +61,8 @@ export function Popup() {
   useFieldLine(searchBox);
   const layout = useFitToViewport();
   // Shown, and acted on, only while its row is visible in search's view (G3).
-  const selection = useSelectionInView(layout.view, state.list.selected, searchBox);
+  const activeRow = state.list.selected === null ? undefined : state.list.rows[state.list.selected];
+  const selection = useSelectionInView(layout.view, state.list.selected, activeRow === undefined ? null : rowId(activeRow), searchBox);
   const namePage = useRef<HTMLButtonElement>(null);
   const confirmation = useRef<HTMLDivElement>(null);
   const endConfirmation = useCallback((id: number) => dispatch({ kind: 'confirmation-ended', id }), []);
@@ -377,7 +378,7 @@ export function Popup() {
           aria-autocomplete="list"
           aria-expanded={list.rows.length > 0}
           aria-controls={list.rows.length > 0 ? 'rows' : undefined}
-          aria-activedescendant={selection.shown === null ? undefined : rowId(selection.shown)}
+          aria-activedescendant={selectedRow === undefined ? undefined : rowId(selectedRow)}
           placeholder="Type a name"
           autoComplete="off"
           spellCheck={false}
@@ -437,7 +438,7 @@ export function Popup() {
               <ul id="rows" className="rows" role="listbox" aria-label="Mappings" onMouseDown={(event) => event.preventDefault()}>
                 {shown.map((row, i) => (
                   <Row
-                    key={list.top + i}
+                    key={rowId(row)}
                     row={row}
                     typed={state.typed}
                     index={list.top + i}

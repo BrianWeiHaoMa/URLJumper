@@ -48,7 +48,7 @@ interface Chosen {
 }
 
 /** Where the focus is among the view's controls, which says what Enter does. */
-type Focused = 'order' | 'theme' | 'popup-settings-view' | 'reset' | 'confirm-reset' | 'cancel-reset' | 'shortcuts' | null;
+type Focused = 'order' | 'theme' | 'popup-settings-view' | 'reset' | 'confirm-reset' | 'cancel-reset' | 'shortcuts' | 'whats-new' | null;
 
 /** The reset of the learned order: idle, awaiting inline confirmation, awaiting the worker, or done. */
 type Reset = 'idle' | 'confirming' | 'resetting' | 'done';
@@ -120,7 +120,9 @@ export function Preferences({ sayWhatEnterDoes }: SettingsViewProps) {
             ? 'Enter cancels resetting the learned order'
             : focused === 'shortcuts'
               ? "Enter opens Chrome's shortcuts page"
-              : 'Enter does nothing';
+              : focused === 'whats-new'
+                ? "Enter opens what's new in a new tab"
+                : 'Enter does nothing';
   useEffect(() => sayWhatEnterDoes?.(enter), [enter, sayWhatEnterDoes]);
 
   // Shown as stored: the change it makes shows when Chrome reports it, and a refused one leaves the old choice shown.
@@ -171,6 +173,13 @@ export function Preferences({ sayWhatEnterDoes }: SettingsViewProps) {
 
   const guardRepeat = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
+  };
+
+  const openWhatsNew = () => {
+    setMessage(null);
+    chrome.tabs
+      .create({ url: chrome.runtime.getURL('whats-new.html') })
+      .catch((error: unknown) => setMessage(`What's new did not open in a tab. Chrome said: ${chromeMessage(error)}`));
   };
 
   return (
@@ -280,6 +289,20 @@ export function Preferences({ sayWhatEnterDoes }: SettingsViewProps) {
           Shortcuts
         </h2>
         <Shortcuts showInPopup onFocusChange={(on) => setFocused(on ? 'shortcuts' : null)} onMessage={setMessage} />
+      </section>
+      <section className="settings-section" aria-labelledby="about-heading">
+        <h2 className="settings-heading" id="about-heading">
+          About
+        </h2>
+        <button
+          type="button"
+          className="settings-button"
+          onClick={openWhatsNew}
+          onFocus={() => setFocused('whats-new')}
+          onBlur={() => setFocused((current) => (current === 'whats-new' ? null : current))}
+        >
+          What's new
+        </button>
       </section>
     </div>
   );

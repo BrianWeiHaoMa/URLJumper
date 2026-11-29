@@ -1,7 +1,14 @@
 // The accessibility pass itself (G32): each failure it exists for, planted in the real popup, fails it for
 // that reason alone.
 import type { Page } from '@playwright/test';
-import { checkAccessibility, expect, popupOnNewPage, test } from './extension.ts';
+import {
+  checkAccessibility,
+  checkAccessibilityInBothSchemes,
+  expect,
+  expectLiveAnnouncement,
+  popupOnNewPage,
+  test,
+} from './extension.ts';
 
 // Adds `element` to the popup for one check, then removes it.
 async function planted(popup: Page, plant: () => void) {
@@ -62,7 +69,7 @@ test('the pass fails on an unnamed control, on text below 4.5:1 at any size, on 
   // A control the keyboard cannot reach, such as the chip taken out of the Tab order.
   await popup.locator('.chip').evaluate((chip) => ((chip as HTMLElement).tabIndex = -1));
   expect(await checkAccessibility(popup).then(() => 'passed', (error: Error) => error.message)).toMatch(
-    /^accessibility problems:\nfocus never reached by Tab: button "New tab mode; activate to switch to This tab"$/,
+    /^accessibility problems:\nfocus never reached by Tab: button "New tab mode; activate to switch to This tab"\nfocus never reached by Shift\+Tab: button "New tab mode; activate to switch to This tab"$/,
   );
   await popup.locator('.chip').evaluate((chip) => ((chip as HTMLElement).tabIndex = 0));
 
@@ -123,4 +130,102 @@ test('text scrolled out of view is judged scrolled into view: below 4.5:1 or sti
     outcome: expect.stringMatching(/^accessibility problems:\ncolor-contrast undecided: #planted-text: [^\n]*gradient[^\n]*$/),
     scrollTop: 0,
   });
+});
+
+test('the pass rejects a 1-pixel focus diff, invalid combobox and focusable-listbox active-descendants, Shift+Tab traps, themePref-masked contrast defects, and silent live regions', async ({
+  extension,
+  site,
+}) => {
+  await extension.seedStorage({ mappings: 'mail  https://mail.example.com/\n', themePref: 'dark' });
+  const { popup } = await popupOnNewPage(extension, site);
+  await expect(popup.getByRole('option')).toHaveCount(1);
+  await checkAccessibilityInBothSchemes(popup);
+  // themePref-pinned dark theme was restored after checking both schemes.
+  expect(await popup.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('dark');
+
+  // 1-pixel bogus focus change fails the multi-pixel focusDrawn threshold (using CSSOM so CSP stays strict).
+  const onePixel = await planted(popup, () => {
+    const button = document.createElement('button');
+    button.id = 'planted';
+    button.textContent = 'One pixel';
+    button.style.outline = 'none';
+    button.style.position = 'relative';
+    const dot = document.createElement('span');
+    dot.style.position = 'absolute';
+    dot.style.left = '0';
+    dot.style.top = '0';
+    dot.style.width = '1px';
+    dot.style.height = '1px';
+    button.append(dot);
+    button.addEventListener('focus', () => {
+      dot.style.backgroundColor = 'rgb(255, 0, 0)';
+    });
+    button.addEventListener('blur', () => {
+      dot.style.backgroundColor = '';
+    });
+    document.body.append(button);
+  });
+  expect(onePixel).toBe('accessibility problems:\nfocus not visible: button "One pixel"');
+
+  // Invalid aria-activedescendant on Search's combobox is caught.
+  await popup.getByRole('combobox').evaluate((box) => box.setAttribute('aria-activedescendant', 'does-not-exist'));
+  expect(await checkAccessibility(popup).then(() => 'passed', (error: Error) => error.message)).toMatch(
+    /invalid aria-activedescendant on combobox/,
+  );
+  await popup.getByRole('combobox').evaluate((box) => box.removeAttribute('aria-activedescendant'));
+
+  // Shift+Tab trap is caught while forward Tab still works.
+  await popup.evaluate(() => {
+    const trap = (event: KeyboardEvent) => {
+      if (event.key === 'Tab' && event.shiftKey) event.preventDefault();
+    };
+    (window as unknown as { __shiftTrap?: typeof trap }).__shiftTrap = trap;
+    document.addEventListener('keydown', trap, true);
+  });
+  expect(await checkAccessibility(popup).then(() => 'passed', (error: Error) => error.message)).toMatch(
+    /focus never reached by Shift\+Tab:/,
+  );
+  await popup.evaluate(() => {
+    const trap = (window as unknown as { __shiftTrap?: (event: KeyboardEvent) => void }).__shiftTrap;
+    if (trap) document.removeEventListener('keydown', trap, true);
+  });
+
+  // themePref-masked light-only contrast defect is caught by checkAccessibilityInBothSchemes, and data-theme is restored on failure.
+  await popup.evaluate(() => {
+    const p = document.createElement('p');
+    p.id = 'planted-light-faint';
+    p.textContent = 'Light only faint';
+    p.style.color = 'light-dark(#d0d0d0, #ffffff)';
+    document.body.append(p);
+  });
+  const masked = await checkAccessibilityInBothSchemes(popup).then(
+    () => 'passed',
+    (error: Error) => error.message,
+  );
+  expect(masked).toMatch(/color-contrast: #planted-light-faint/);
+  expect(await popup.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('dark');
+  expect((await extension.readStorage()).themePref).toBe('dark');
+  await popup.evaluate(() => {
+    document.getElementById('planted-light-faint')?.remove();
+  });
+
+  // Silent live region fails expectLiveAnnouncement.
+  const silent = await expectLiveAnnouncement(popup, async () => {}, /never announced/, 'polite').then(
+    () => 'passed',
+    (error: Error) => error.message,
+  );
+  expect(silent).toMatch(/expected polite live announcement/);
+
+  // Focusable listbox (Choice in Preferences): invalid aria-activedescendant is caught.
+  await popup.getByRole('button', { name: 'Settings' }).click();
+  const choice = popup.getByRole('listbox', { name: 'Search order' });
+  await expect(choice).toBeVisible();
+  await expect(choice).toHaveAttribute('aria-activedescendant', /.+/);
+  const realActive = (await choice.getAttribute('aria-activedescendant'))!;
+  await choice.evaluate((el) => el.setAttribute('aria-activedescendant', 'broken-option-id'));
+  expect(await checkAccessibility(popup).then(() => 'passed', (error: Error) => error.message)).toMatch(
+    /invalid aria-activedescendant on listbox/,
+  );
+  await choice.evaluate((el, id) => el.setAttribute('aria-activedescendant', id), realActive);
+  await checkAccessibilityInBothSchemes(popup);
 });

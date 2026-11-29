@@ -1,5 +1,5 @@
-/* The what's-new page's layout: a column of readable width with the title, a line of introduction, and the
-   five items. Every color is a token of src/theme.css. */
+/* The what's-new page's layout: a column of readable width with the title, a line of introduction, the
+   five items, and two action buttons. Every color is a token of src/theme.css. */
 .whats-new {
   box-sizing: border-box;
   max-width: 640px;
@@ -51,4 +51,40 @@
   padding: 0 3px;
   border-radius: 3px;
   background: var(--bg-control);
+}
+
+.whats-new-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line-separator);
+}
+
+.whats-new-button {
+  font: inherit;
+  color: var(--text-primary);
+  background: var(--bg-control);
+  border: 1px solid var(--line-control);
+  border-radius: 6px;
+  padding: 6px 14px;
+  cursor: pointer;
+}
+
+.whats-new-button:hover {
+  background: var(--bg-hover);
+}
+
+.whats-new-button:active {
+  background: var(--bg-active);
+}
+
+.whats-new-alert {
+  margin: 12px 0 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: var(--text-alert);
+  background: var(--bg-alert);
+  overflow-wrap: anywhere;
 }

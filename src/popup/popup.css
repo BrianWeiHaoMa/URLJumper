@@ -2,6 +2,7 @@
    scrolling, the whole at most 600 pixels tall; src/popup/fit-to-viewport.ts lowers that to the viewport.
    Every color is a token of src/theme.css. */
 .popup {
+  position: relative;
   box-sizing: border-box;
   width: 460px;
   max-height: 600px;

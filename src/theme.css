@@ -74,3 +74,23 @@ select:focus,
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+
+/* Visually hidden text kept inside its container's bounds (no negative offsets or 1px overflow clipping) so
+   screen readers announce it while layout-fit and contrast checks stay green. */
+.sr-only {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-primary);
+  background: var(--bg-page);
+  clip-path: inset(50%);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  user-select: none;
+}

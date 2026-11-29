@@ -3,11 +3,9 @@
 // is back in front, since the user changes them on Chrome's page, in another tab, and Chrome reports no change.
 // Nothing here changes a shortcut.
 import { useEffect, useState } from 'react';
-import { chromeMessage } from '../requests';
+import { openChromeShortcuts } from './open-options-tab';
 import './settings.css';
 
-/** Chrome's page for changing extensions' shortcuts. An extension page's link to it opens nothing, so a button opens it in a tab. */
-const SHORTCUTS_PAGE = 'chrome://extensions/shortcuts';
 /** F5's commands in its order; descriptions are read synchronously from the manifest so all three rows render immediately without vertical jump. */
 const COMMAND_NAMES = ['open-new-tab', 'open-same-tab', 'name-this-page'] as const;
 
@@ -68,7 +66,7 @@ export function Shortcuts({ showInPopup = false, onFocusChange, onMessage }: Sho
   }, []);
 
   const openShortcutsPage = () => {
-    chrome.tabs.create({ url: SHORTCUTS_PAGE }).catch((error: unknown) => onMessage(`Chrome's shortcuts page did not open. Chrome said: ${chromeMessage(error)}`));
+    openChromeShortcuts().catch((error: unknown) => onMessage(error instanceof Error ? error.message : String(error)));
   };
 
   const hasUnassigned = shortcuts.some((command) => command.shortcut === '');

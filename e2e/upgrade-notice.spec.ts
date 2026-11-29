@@ -378,11 +378,11 @@ test("the what's-new page names URLJumper and the five changes, follows the stor
   await closingPopup(popup, () => upgradeNotice(popup).open.click());
   const page = await opened;
 
-  await expect(page).toHaveTitle("What's new in URLJumper 2.0");
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText("What's new in URLJumper 2.0");
-  // The theme and the shortcuts are promised from 1.1.0 on only: 1.0.x kept them under names 2.0 does not read (G23).
+  // G25, P2: current title/intro, five items (including Smart order starting off after an upgrade), and two action buttons.
+  await expect(page).toHaveTitle("What's new in URLJumper");
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText("What's new in URLJumper");
   await expect(page.locator('.whats-new-intro')).toHaveText(
-    'Your mappings are as you left them, and so are your theme and your shortcuts if you updated from version 1.1.0 or later. The popup lists your mappings in the order it always has. Here is what is new.',
+    'If you updated from version 1.x, your mappings are as you left them, and so are your theme and your shortcuts from version 1.1.0 or later; the popup keeps listing your mappings in document order until you change it. Here is what is new in URLJumper 2.',
   );
   const items = page.getByRole('listitem');
   await expect(items).toHaveCount(5);
@@ -395,15 +395,19 @@ test("the what's-new page names URLJumper and the five changes, follows the stor
   ]);
   await expect(items.nth(0)).toContainText('an earlier line');
   await expect(items.nth(1)).toContainText('the text you type after its name goes there');
+  await expect(items.nth(2)).toContainText('+');
   await expect(items.nth(2)).toContainText('suggested as Alt+Shift+N');
   await expect(items.nth(2)).toContainText('Name this page in URLJumper');
   await expect(items.nth(2)).toContainText('Name this link in URLJumper');
   await expect(items.nth(2)).toContainText('its last row');
   await expect(items.nth(3)).toContainText('type uj, a space, and a name');
-  await expect(items.nth(4)).toContainText('It is off for you');
+  await expect(items.nth(3)).toContainText('default search engine');
+  await expect(items.nth(4)).toContainText('starts off after an upgrade');
   await expect(items.nth(4)).toContainText('Preferences');
+  await expect(page.getByRole('button', { name: 'Open Chrome shortcuts', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open Preferences', exact: true })).toBeVisible();
   expect(await page.locator('body').textContent()).not.toMatch(/URL Jumper/);
-  // Nothing on the page leads anywhere: it loads nothing and links nowhere.
+  // No external links, images, frames, stylesheets, or scripts (R6).
   await expect(page.locator('a, img, iframe, link[href^="http"], script[src^="http"]')).toHaveCount(0);
 
   await expect.poll(() => shownTheme(page)).toBe('dark');

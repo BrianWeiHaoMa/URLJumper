@@ -232,11 +232,11 @@ test('a row cut at the edge of the view is not selected, nor is the next row in 
   // The view scrolled 10 pixels past the top of m1, which m2 below it leaves whole.
   const cut = await popup.evaluate(() => {
     const area = document.querySelector('.view')!;
-    area.scrollTop = document.getElementById('row-0')!.getBoundingClientRect().top - area.getBoundingClientRect().top + area.scrollTop + 10;
+    area.scrollTop = document.querySelector('[role=option]')!.getBoundingClientRect().top - area.getBoundingClientRect().top + area.scrollTop + 10;
     return area.scrollTop;
   });
   await expectHeldBack(popup);
-  expect(await inView(popup.locator('#row-1'))).toBe(true);
+  expect(await inView(popup.getByRole('option').nth(1))).toBe(true);
   await expectKeysDoNothing(opened);
   await checkFitAndAccessibility(popup);
   await expectHeldBack(popup);
