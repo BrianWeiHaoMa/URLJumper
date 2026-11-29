@@ -2,6 +2,48 @@
 
 Every release of URLJumper, newest first. The version is `version` in `manifest.config.ts`. From 2.0.0 on, each release is tagged `v<version>`; the 1.x releases are tagged `v<version>-release`, and their entries are drawn from those tags and the commit messages of the time.
 
+Changes merged since the last release are listed under *Unreleased* as they land, in the same sections (*Added*, *Changed*, *Fixed*); a release moves them under its own version heading, following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## Unreleased
+
+## 2.4.0 — 2026-11-29
+
+### Added
+
+- **Note search**: what you type in the popup or after `uj` in the address bar also matches mapping notes. Note matches are listed after name matches and before address matches, with the matched text marked, and only they show their note.
+- **Jumps in a background tab**: Ctrl+Enter, Ctrl+click (⌘ on macOS), or a middle-click on a popup row opens the mapping in a tab behind the current one and keeps the popup open, so you can open several in a row.
+- **Paging**: Page Down and Page Up step through the popup's list, and the mouse wheel scrolls it smoothly.
+- **Moving to another section**: when the document has headings, the List view's row editor has a Section choice that moves a mapping in one step, with Undo.
+- **List view filter bar**: a bar that stays at the top filters rows by name, URL, note, or line number (rows keep their line numbers), shows only unreadable lines with one click when there are any, and jumps to a section.
+- **Line numbers in the Text view**: a line-number column beside the text, in the popup and on the settings page. *Open in text*, *Fix in text*, and *Open in tab* scroll to and select their line, in saved text and in a draft alike.
+- **Text view aids**: Ctrl+S (⌘S) saves; a *Line N, Col M* readout sits beside Save; errors update as you type and clear once fixed; *Discard changes* appears beside unsaved or imported text; Export says when unsaved edits were left out.
+- **Drafts and merges**: the offer of an unsaved draft shows what it changes, with a preview; a notice appears when another view saves the document under your unsaved text; the merge offer has *Cancel*, which returns to your text without losing the choices made so far.
+- **Undo for the example mappings**: *Load example mappings* on first run can be undone, back to the empty document, and first run shows a tip about `uj` in the address bar.
+- **What's new** in Preferences, in the popup and on the settings page, opens the what's-new page, which now has *Open Chrome shortcuts* and *Open Preferences* buttons.
+- **Warnings while editing**: a row editor says at once when another view changes or removes its line; on the settings page a move arrow that cannot be used says why; the Name form warns, without blocking, before saving a `javascript:` or `blob:` URL; Search explains a document that holds only comments or unreadable lines.
+
+### Changed
+
+- **Escape** cancels the open form or question (a row editor, a question that can be cancelled, a Name form you edited or opened from the popup) instead of closing the popup; an untouched Name form opened by its shortcut or the right-click menu still closes it. The popup's Name form and row editor also have a Back button.
+- **Settings tab and drafts**: *Open in tab* and *Open in text* reuse a settings tab already open in the same window. Coming back to the Text view in the same popup or tab, or taking a draft along with *Open in tab*, restores your unsaved text directly with *Discard*, and leaving the Text view asks only when Chrome could not keep your text.
+- **Merging in the Text view**: added lines that give the same name in both versions are offered as conflicts pair by pair, not as one block.
+- **Undo** of a deletion, rename, or URL change also restores what Smart order had learned about that mapping.
+- **Name form and row editor**: spaces at either end of a URL are trimmed before saving; empty fields are not marked as errors until edited or submitted; each field reports its own problem; the Section choice is shorter and labels repeated headings with their line numbers.
+- **This page is "…"** recognizes a site's bare address with or without its final `/`, says *(+N more)* when several mappings share the URL, and *Cancel*, *Back*, or Escape from an editor opened there returns to the Name form.
+- **Settings page**: wider List and Text views under a header that stays in place, with labeled *Add mapping*, *Import…*, and *Export…* buttons; a click on a List row opens its editor; an empty List view offers *Add mapping*.
+- **Buttons**: the main action of each step stands out, and actions that delete or replace are marked as such; focus rings appear for keyboard use only; *Reset learned order* is disabled when nothing is learned and asks before resetting; Import over unsaved text focuses *Keep the unsaved text* first; buttons say what they are doing (*Saving…*, *Deleting…*) while they work; Copy confirms in place.
+- **Hints**: an alias's argument hint sits on the name line so the URL keeps its width; Preferences › Shortcuts lists Ctrl+E and Shift+Enter; first run notes when Chrome has left Alt+Shift+N unassigned.
+- **Error messages** are in plain language and say whether Chrome refused, the extension's check failed, or no reply came; a URL with a backslash suggests `%5C`.
+- **Look**: the header's controls and icons are drawn alike, the settings gear is symmetric, the 16-pixel toolbar icon is sharper, corners are rounded alike, and a row's pencil stands out from its row when hovered.
+
+### Fixed
+
+- **Smart order** counts a use only once Chrome has opened the page, so a refused URL is not counted, and the selected row stays selected when the list reorders.
+- **Popup mode**: repeated shortcuts or window focus changes no longer lose *This tab* or Name mode or reopen a popup closed with Escape; a blank `uj` in the address bar never starts a search.
+- **Undo** confirmations no longer shift the popup's rows, Delete focuses Undo, a held Enter no longer repeats an action, and saving a row editor with nothing changed writes nothing.
+- **Merging in the Text view**: unreadable duplicate lines no longer cause false deletion conflicts, and the same lines added on both sides of an empty document are kept once.
+- **Screen readers**: the update notice is announced without moving focus, and the selected search row is followed when the top match changes.
+
 ## 2.3.1 — 2026-11-06
 
 ### Fixed

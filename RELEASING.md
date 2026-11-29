@@ -4,8 +4,8 @@ A release is the Web Store package built from a tagged commit of `main`, uploade
 
 ## 1. Prepare the release commit
 
-1. Set `version` in `manifest.config.ts`: one to four dot-separated integers, each 0 to 65535 with no leading zero (Chrome's rule), and higher than the last version published (the store's rule).
-2. In `CHANGELOG.md`, give the version its date and make sure everything since the last release is listed, in the product's own terms.
+1. Set `version` in `manifest.config.ts`: one to four dot-separated integers, each 0 to 65535 with no leading zero (Chrome's rule), and higher than the last version published (the store's rule). Set the same version in `PRODUCT_SPECIFICATION.md` (F2) and in `TECHNICAL_SPECIFICATION.md`'s manifest declaration.
+2. In `CHANGELOG.md`, add a `## <version> — <YYYY-MM-DD>` heading directly below `## Unreleased`, so the entries gathered there become the version's and `## Unreleased` is left empty above it. Make sure everything since the last release is listed, in the product's own terms.
 3. If users should be told what is new: the one-line notice and `whats-new.html` are shown only after an update from 1.x (`src/service-worker/install.ts`). A later release that wants a notice of its own needs a product amendment first.
 4. If the popup or a settings view changed in a way a store screenshot shows, redraw the listing's media: `npm run build`, then `node scripts/web-store-media.ts` (Linux with Xvfb, xdotool, ImageMagick, and openssl installed; the script names what is missing), and look at every image under `web-store/`. Update `web-store/listing.md` where the description or a caption no longer matches the product.
 5. Run every check: `npm ci && npm test && npm run e2e`. The last also writes `release/URLJumper.zip`. CI runs the same on every push.
@@ -29,4 +29,4 @@ A release is the Web Store package built from a tagged commit of `main`, uploade
 
 - Open the listing and check the version shown.
 - On a profile that still has 1.x, let Chrome update the extension and check that the document is as it was and the first popup shows the upgrade notice.
-- Start the next version's entry in `CHANGELOG.md`.
+- List each change merged after the release under `## Unreleased` in `CHANGELOG.md` as it lands, so the next release starts from it.
