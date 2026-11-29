@@ -21,9 +21,56 @@
   margin: 4px 6px 0;
 }
 
+/* Editor row: scroll-synced gutter beside the unwrapped textarea; overflow stays visible so stacked marks
+   drawn near the textarea's edges are never clipped by an outer wrapper (G7). */
+.text-view-editor {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  overflow: visible;
+}
+
+.popup .text-view-editor {
+  flex: 0 1 auto;
+}
+
+.text-view-gutter {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  height: 234px;
+  margin: 0;
+  padding: 16px 8px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--text-muted);
+  background: var(--bg-footer);
+  opacity: 1;
+  border: 1px solid var(--line-control);
+  border-right: none;
+  border-radius: 6px 0 0 6px;
+  overflow: hidden;
+  resize: none;
+  pointer-events: none;
+  user-select: none;
+}
+
+.popup .text-view-gutter {
+  height: 160px;
+  min-height: 120px;
+}
+
+.text-view-editor:has(.text-view-area[aria-invalid="true"]) .text-view-gutter {
+  border-color: var(--line-alert);
+}
+
 .text-view-area {
   box-sizing: border-box;
-  width: 100%;
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
   height: 234px;
   margin: 0;
   /* The area clips its first line's marks at its top edge and its last line's at its bottom edge, so each edge
@@ -36,17 +83,18 @@
   color: var(--text-primary);
   background: var(--bg-page);
   border: 1px solid var(--line-control);
-  border-radius: 6px;
+  border-radius: 0 6px 6px 0;
   resize: none;
 }
 
 .popup .text-view-area {
-  flex: 0 1 auto;
   height: 160px;
   min-height: 120px;
 }
 
 .text-view-area:focus {
+  position: relative;
+  z-index: 1;
   outline-offset: 0;
 }
 

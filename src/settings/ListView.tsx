@@ -107,8 +107,8 @@ export function ListView({ sayWhatEnterDoes, showTextView, headerControls, heade
     edit: (item) => {
       if (!waiting) openEditor({ line: item.line, text: item.text });
     },
-    fix: (line) => {
-      if (!waiting) showTextView?.(line);
+    fix: (line, text) => {
+      if (!waiting) showTextView?.(line, text);
     },
     focusRow: (control) => {
       if (control !== null) focus.line.current = control.line;
@@ -388,7 +388,7 @@ function useLatest(actions: ListActions): ListActions {
   return useMemo(
     () => ({
       edit: (item) => latest.current.edit(item),
-      fix: (line) => latest.current.fix(line),
+      fix: (line, text) => latest.current.fix(line, text),
       focusRow: (control) => latest.current.focusRow(control),
       stored: (outcome) => latest.current.stored(outcome),
       editInstead: (anchor) => latest.current.editInstead(anchor),

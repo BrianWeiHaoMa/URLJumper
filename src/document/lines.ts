@@ -79,3 +79,81 @@ export function storedLineAtTextAreaOffset(document: string, offset: number): nu
   }
   return lines[lines.length - 1]!.number;
 }
+
+/** The exact text (without its line ending) of 1-based `line` in `document`, or undefined when out of range. */
+export function lineTextAt(document: string, line: number): string | undefined {
+  if (!Number.isInteger(line) || line < 1) return undefined;
+  return splitLines(document)[line - 1]?.text;
+}
+
+/**
+ * Resolves a 1-based target `line` into `targetDocument`. When `sourceText` is supplied, finds the line in
+ * `targetDocument` matching `sourceText` nearest to `line`, preferring the earlier line on a tie; when
+ * `matchNormalized` is true (an LF-normalized text area draft, S14), a `sourceText` containing lone `CR` also
+ * matches the corresponding consecutive LF lines in `targetDocument`. Falls back to `line` clamped to
+ * `targetDocument`'s line count.
+ */
+export function resolveTargetLine(targetDocument: string, line: number, sourceText?: string, matchNormalized = true): number {
+  const targetLines = splitLines(targetDocument);
+  const clamped =
+    line === Infinity
+      ? targetLines.length
+      : Math.max(1, Math.min(Number.isFinite(line) ? Math.trunc(line) : 1, targetLines.length));
+  if (sourceText === undefined) return clamped;
+
+  let bestLine: number | undefined;
+  let bestDistance = Infinity;
+  const consider = (candidate: number) => {
+    const distance = Math.abs(candidate - line);
+    if (distance < bestDistance || (distance === bestDistance && (bestLine === undefined || candidate < bestLine))) {
+      bestDistance = distance;
+      bestLine = candidate;
+    }
+  };
+
+  for (let i = 0; i < targetLines.length; i++) {
+    if (targetLines[i]!.text === sourceText) consider(i + 1);
+  }
+
+  if (matchNormalized && sourceText.includes('\r')) {
+    const needle = sourceText.replaceAll('\r', '\n');
+    let lineAt = 1;
+    let countedTo = 0;
+    for (let pos = targetDocument.indexOf(needle); pos !== -1; pos = targetDocument.indexOf(needle, pos + 1)) {
+      const atStart = pos === 0 || targetDocument[pos - 1] === '\n';
+      const end = pos + needle.length;
+      const atEnd = end === targetDocument.length || targetDocument[end] === '\n';
+      if (!atStart || !atEnd) continue;
+      for (let nl = targetDocument.indexOf('\n', countedTo); nl !== -1 && nl < pos; nl = targetDocument.indexOf('\n', nl + 1)) {
+        lineAt++;
+      }
+      countedTo = pos;
+      consider(lineAt);
+    }
+  }
+
+  return bestLine ?? clamped;
+}
+
+/**
+ * 1-based line labels for each visual row of an unwrapped `<textarea>` holding `areaText`.
+ * When `storedText` is given (editor still clean), lone `CR` characters inside a stored line emit empty
+ * continuation labels so numbered rows stay aligned with stored line numbers (F4, S14).
+ */
+export function textAreaGutterLabels(areaText: string, storedText?: string): string[] {
+  if (storedText !== undefined) {
+    const labels: string[] = [];
+    for (const line of splitLines(storedText)) {
+      labels.push(`${line.number}`);
+      for (let cr = line.text.indexOf('\r'); cr !== -1; cr = line.text.indexOf('\r', cr + 1)) {
+        labels.push('');
+      }
+    }
+    return labels;
+  }
+  let count = 1;
+  for (let nl = areaText.indexOf('\n'); nl !== -1; nl = areaText.indexOf('\n', nl + 1)) count++;
+  const labels = new Array<string>(count);
+  for (let i = 0; i < count; i++) labels[i] = `${i + 1}`;
+  return labels;
+}

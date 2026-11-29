@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Request } from '../requests';
-import { dirtyLabel, isSaveShortcut, outcomeText, resolveErrorJump, whatEnterDoes } from './text-editor';
+import { dirtyLabel, formatGutterText, isSaveShortcut, outcomeText, resolveEditorTargetLine, resolveErrorJump, whatEnterDoes } from './text-editor';
 
 function chromeAnsweringOnRequest() {
   const sent: { request: Request; answer(reply: unknown): void }[] = [];
@@ -203,4 +203,39 @@ test('whatEnterDoes reports discarding while Discard changes is in flight', () =
   expect(whatEnterDoes('discard', state)).toBe('Discarding · Enter does nothing until it finishes');
   expect(whatEnterDoes('save', state)).toBe('Discarding · Enter does nothing until it finishes');
   expect(whatEnterDoes('discard', { ...state, discarding: false })).toBe('Enter discards unsaved changes');
+});
+
+test('resolveEditorTargetLine keeps clean stored lines, text-matches modified drafts, and preserves direct transfer coordinates', () => {
+  const stored = 'a  https://a/\nb  https://b/\nc  https://c/\n';
+  const prependedDraft = 'top1  https://t1/\ntop2  https://t2/\na  https://a/\nb  https://b/\nc  https://c/\n';
+  const cleanArea = { value: stored };
+  const dirtyArea = { value: prependedDraft };
+
+  // Clean editor with concurrent prepend and explicit source text locates shifted line in stored document.
+  expect(resolveEditorTargetLine({ value: prependedDraft }, { line: 2, text: 'b  https://b/' }, prependedDraft, null, prependedDraft)).toEqual({
+    line: 4,
+    document: prependedDraft,
+  });
+
+  // Dirty draft with bare numeric stored target captures stored line 2 ('b  https://b/') and locates line 4 in draft.
+  expect(resolveEditorTargetLine(dirtyArea, { line: 2 }, null, null, stored)).toEqual({
+    line: 4,
+    document: prependedDraft,
+  });
+
+  // Dirty transferred draft (`direct: true`) keeps line 2 directly in draft coordinates without re-resolving against storedText.
+  expect(resolveEditorTargetLine(dirtyArea, { line: 2, direct: true }, null, null, stored)).toEqual({
+    line: 2,
+    document: prependedDraft,
+  });
+
+  // Clean editor with bare numeric target uses stored document directly.
+  expect(resolveEditorTargetLine(cleanArea, { line: 2 }, stored, null, stored)).toEqual({
+    line: 2,
+    document: stored,
+  });
+});
+
+test('formatGutterText preserves blank continuation rows as spaces so each row keeps its line height', () => {
+  expect(formatGutterText(['1', '', '2', '3'])).toBe('1\n \n2\n3');
 });

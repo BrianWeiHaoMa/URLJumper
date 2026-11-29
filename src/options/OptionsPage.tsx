@@ -20,7 +20,7 @@ import {
 import { SettingsNav } from '../settings/SettingsNav';
 import { SETTINGS_VIEWS, TEXT_VIEW } from '../settings/views';
 
-type Destination = { view: SettingsView; line: number | undefined; draft: DraftName | undefined };
+type Destination = { view: SettingsView; line: number | undefined; draft: DraftName | undefined; text?: string };
 
 export function OptionsPage() {
   const initial = useRef<Destination | null>(null);
@@ -30,7 +30,9 @@ export function OptionsPage() {
   shownRef.current = shown;
   const caretId = useRef(initial.current.line === undefined ? 0 : 1);
   const [caretLine, setCaretLine] = useState<CaretLineRequest | undefined>(() =>
-    initial.current!.line === undefined ? undefined : { line: initial.current!.line, id: 1 },
+    initial.current!.line === undefined
+      ? undefined
+      : { line: initial.current!.line, id: 1, direct: initial.current!.draft !== undefined ? true : undefined },
   );
   const transferId = useRef(initial.current.draft === undefined ? 0 : 1);
   const [transferDraft, setTransferDraft] = useState<DraftTransferRequest | undefined>(() =>
@@ -87,7 +89,7 @@ export function OptionsPage() {
   };
 
   const requestDestination = (destination: Destination, source: 'nav' | 'hashchange') => {
-    const { view, line, draft } = destination;
+    const { view, line, draft, text } = destination;
     const canonical = settingsFragment(view.id, view.id === TEXT_VIEW.id ? line : undefined);
     if (view === shownRef.current) {
       currentHash.current = canonical;
@@ -98,7 +100,7 @@ export function OptionsPage() {
       }
       if (view.id === TEXT_VIEW.id && line !== undefined) {
         caretId.current += 1;
-        setCaretLine({ line, id: caretId.current });
+        setCaretLine({ line, id: caretId.current, text, direct: draft !== undefined ? true : undefined });
       }
       return;
     }
@@ -113,7 +115,7 @@ export function OptionsPage() {
       } else setTransferDraft(undefined);
       if (view.id === TEXT_VIEW.id && line !== undefined) {
         caretId.current += 1;
-        setCaretLine({ line, id: caretId.current });
+        setCaretLine({ line, id: caretId.current, text, direct: draft !== undefined ? true : undefined });
       } else setCaretLine(undefined);
       setShown(view);
     };
@@ -136,7 +138,7 @@ export function OptionsPage() {
   }, []);
 
   const show = (view: SettingsView) => requestDestination({ view, line: undefined, draft: undefined }, 'nav');
-  const showTextView = (line: number) => requestDestination({ view: TEXT_VIEW, line, draft: undefined }, 'nav');
+  const showTextView = (line: number, text?: string) => requestDestination({ view: TEXT_VIEW, line, text, draft: undefined }, 'nav');
   const { View } = shown;
 
   return (

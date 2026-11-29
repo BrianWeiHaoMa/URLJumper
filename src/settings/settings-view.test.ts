@@ -32,6 +32,7 @@ test('the fragment names the Text view\'s line as decimal digits naming a number
   expect(lineInFragment('#line=250&view=text')).toBe(250);
   expect(lineInFragment('#view=text&line=007')).toBe(7);
   expect(lineInFragment('#view=text&line=99999999999999999999')).toBe(1e20);
+  expect(lineInFragment(`#view=text&line=${'9'.repeat(310)}`)).toBe(Number.MAX_SAFE_INTEGER);
 });
 
 test('a line that is not decimal digits naming a number from 1 is no line', () => {

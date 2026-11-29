@@ -13,6 +13,10 @@ import { draftInFragment, type DraftTransferRequest } from './session-draft';
 export interface CaretLineRequest {
   line: number;
   id: number;
+  /** Exact text of the target line from its source document (in-memory only, never placed in `#view=text&line=N`). */
+  text?: string;
+  /** True when `line` is already in the target draft's coordinates (e.g. dirty *Open in tab*) and must not re-resolve against stored text. */
+  direct?: boolean;
 }
 
 /**
@@ -37,8 +41,8 @@ export interface SettingsViewProps {
    * the Text view applies once per `id`.
    */
   caretLine?: CaretLineRequest;
-  /** Shows the host's own Text view with the caret on the stored document's line N, as `caretLine` says: the List view's *Fix in text*. */
-  showTextView?(line: number): void;
+  /** Shows the host's own Text view with the caret on the stored document's line N (carrying optional in-memory source text for drift-safe jumps): the List view's *Fix in text*. */
+  showTextView?(line: number, text?: string): void;
   /**
    * In the popup alone: the tab it was opened on, with its address when Chrome granted it (E5), which the
    * Text view's *Copy tab URL* copies, as do the ones in the List view's *Add mapping* form and row editor
@@ -104,7 +108,8 @@ export function lineInFragment(hash: string): number | undefined {
   const line = new URLSearchParams(hash.replace(/^#/, '')).get('line');
   if (line === null || !/^[0-9]+$/.test(line)) return undefined;
   const number = Number(line);
-  return number >= 1 ? number : undefined;
+  if (number < 1) return undefined;
+  return Number.isFinite(number) ? number : Number.MAX_SAFE_INTEGER;
 }
 
 /** The fragment that opens the options page on the view `id`, and for the Text view with its caret on `line` and optional transient draft transfer identity. */

@@ -1,6 +1,7 @@
 // TextView session handoffs, cross-surface draft transfers, post-flush exit guards, and OptionsPage
 // `beforeunload` warning for known unkept edits (G18, G19, G31, E4).
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { lineTextAt } from '../document/lines';
 import { documentHolds, isDraft, isNamed, type Draft } from '../draft';
 import type { StorageFailure } from '../error-messages';
 import { readMappings } from '../stored-document';
@@ -8,7 +9,7 @@ import { draftRequestsAnswered, type DraftKeeping } from './draft-keeping';
 import type { UnkeptExitReason } from './ExitQuestion';
 import type { DraftTransferRequest } from './session-draft';
 import type { CaretLineRequest, SettingsExitHooks, SettingsView, SwitchGuard } from './settings-view';
-import { activeEditorLine, isCleanEditorText, selectEditorLine } from './text-editor';
+import { activeEditorLine, isCleanEditorText, scrollEditorToLine, selectEditorLine } from './text-editor';
 
 export type PendingSwitch = { proceed: () => void; decline?: () => void };
 export type PendingUnkeptExit = { reason: UnkeptExitReason; proceed: () => void; decline?: () => void };
@@ -51,6 +52,7 @@ interface TextViewHandoffsOptions {
   onForeignDraft(draft: Draft): void;
   onAdoptTransfer(draft: Draft): void;
   syncCaret(): void;
+  syncGutterScroll(): void;
 }
 
 /**
@@ -83,6 +85,7 @@ export function useTextViewHandoffs({
   onForeignDraft,
   onAdoptTransfer,
   syncCaret,
+  syncGutterScroll,
 }: TextViewHandoffsOptions) {
   const pendingCaret = useRef<CaretLineRequest | null>(caretLine !== undefined && caretLine.id !== appliedCaretId.current ? caretLine : null);
   const [restoredDraft, setRestoredDraft] = useState(false);
@@ -176,12 +179,30 @@ export function useTextViewHandoffs({
     setUnkeptExit(next);
   };
 
-  const applyPendingCaret = (area: HTMLTextAreaElement): boolean => {
+  const capturePendingCaretSource = (storedText: string) => {
+    const req = pendingCaret.current;
+    if (req === null || req.text !== undefined || req.direct === true) return;
+    const text = lineTextAt(storedText, req.line);
+    if (text !== undefined) pendingCaret.current = { ...req, text };
+  };
+
+  const scrollPendingCaret = (area: HTMLTextAreaElement): boolean => {
     const req = pendingCaret.current;
     if (req === null) return false;
-    appliedCaretId.current = req.id;
+    capturePendingCaretSource(stored.current);
+    scrollEditorToLine(area, pendingCaret.current!, loadedText.current, keeping.current, stored.current);
+    syncGutterScroll();
+    return true;
+  };
+
+  const applyPendingCaret = (area: HTMLTextAreaElement, focus = true): boolean => {
+    const req = pendingCaret.current;
+    if (req === null) return false;
+    capturePendingCaretSource(stored.current);
+    const resolved = pendingCaret.current!;
+    appliedCaretId.current = resolved.id;
     pendingCaret.current = null;
-    selectEditorLine(area, req.line, loadedText.current, keeping.current, stored.current);
+    selectEditorLine(area, resolved, loadedText.current, keeping.current, stored.current, focus);
     syncCaret();
     return true;
   };
@@ -439,6 +460,8 @@ export function useTextViewHandoffs({
     leaveUnkeptExit,
     keepTabText,
     replaceWithTransfer,
+    capturePendingCaretSource,
+    scrollPendingCaret,
     applyPendingCaret,
   };
 }

@@ -25,7 +25,7 @@ export type FocusedRow = RowControl & { key: string };
 /** What the list's rows, editor, confirmation, and *Add mapping* call. */
 export interface ListActions {
   edit(item: MappingItem): void;
-  fix(line: number): void;
+  fix(line: number, text: string): void;
   focusRow(control: FocusedRow | null): void;
   stored(outcome: Outcome): void;
   editInstead(anchor: Anchor): void;
@@ -206,7 +206,7 @@ const MappingRow = memo(function MappingRow({ item, waiting, onEdit, onFocus }: 
 interface UnreadableRowProps {
   item: Extract<ListItem, { kind: 'unreadable' }>;
   waiting: boolean;
-  onFix(line: number): void;
+  onFix(line: number, text: string): void;
   onFocus(control: FocusedRow | null): void;
 }
 
@@ -227,7 +227,7 @@ const UnreadableRow = memo(function UnreadableRow({ item, waiting, onFix, onFocu
         className="settings-button list-fix"
         aria-describedby={problemId}
         aria-disabled={waiting}
-        onClick={() => onFix(item.line)}
+        onClick={() => onFix(item.line, item.text)}
         onFocus={() => onFocus({ control: 'fix', line: item.line, key: item.key })}
         onBlur={() => onFocus(null)}
       >

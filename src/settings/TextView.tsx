@@ -18,7 +18,7 @@
 // shows the view afresh, and the file's text arrives as the draft against the base it loads, after asking
 // whether to replace another view's kept draft with unsaved changes (G19, G20). A switch to the List view over
 // unsaved changes asks first: save and switch, keep the draft and switch, or stay (`SwitchQuestion`; G19).
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { documentErrors } from '../document/grammar';
 import { mergeTexts, type MergePart } from '../document/merge';
 import { documentHolds, isDraft, isNamed, nameOf, type Draft } from '../draft';
@@ -39,6 +39,7 @@ import { isTextDirty, placeCaret, useTextEditorErgonomics, whatEnterDoes, type F
 import { useBeforeUnloadGuard, useTextViewHandoffs } from './text-session';
 import { TextEditorStatus } from './TextEditorStatus';
 import { TextErrors } from './TextErrors';
+import { TextLineGutter } from './TextLineGutter';
 import './settings.css';
 import './text-view.css';
 
@@ -220,11 +221,8 @@ function TextEditor({
       if (!open || area === null) return;
       stored.current = storedText;
       if (!everLoaded.current) return firstShown(area, storedText, draft);
-      if (keptNow.current !== null) follow(storedText, draft);
-      if (inFlight.current) return;
-      // Nothing typed since the load: compare against `storedText` (not `base.current`) so a draft edited
-      // back to `base` while another tab saved newer text is never silently overwritten or discarded (G18, G19).
-      if (storedText !== base.current && area.value === loadedText.current && !keeper.unsaved(storedText)) {
+      const cleanUpdate = !inFlight.current && storedText !== base.current && area.value === loadedText.current && !keeper.unsaved(storedText);
+      if (cleanUpdate) {
         const [start, end] = [area.selectionStart, area.selectionEnd];
         area.value = storedText;
         base.current = storedText;
@@ -233,8 +231,11 @@ function TextEditor({
         ergonomics.clearRevalidate();
         setOutcome(null);
         keeper.settled();
+        ergonomics.syncGutter();
         ergonomics.syncCaret();
       }
+      if (keptNow.current !== null) follow(storedText, draft);
+      if (inFlight.current) return;
       ergonomics.syncDirty();
       // After any load above, which leaves nothing unsaved.
       handoffs.switchUnasked();
@@ -307,6 +308,7 @@ function TextEditor({
     setOutcome(null);
     ergonomics.clearDiscardFailure();
     ergonomics.syncDirty();
+    ergonomics.syncGutter();
     if (!handoffs.applyPendingCaret(area)) placeCaret(area, { start: 0, end: 0 }, focus);
     ergonomics.syncCaret();
   };
@@ -335,10 +337,11 @@ function TextEditor({
     onSave: () => saveRef.current(),
     onForeignDraft: (draft) => showKept(draft),
     onAdoptTransfer: (draft) => {
-      if (keptNow.current !== null) withdraw();
+      if (keptNow.current !== null) withdraw(false);
       if (textArea.current !== null) applyRestoredDraft(textArea.current, draft, true);
     },
     syncCaret: ergonomics.syncCaret,
+    syncGutterScroll: () => ergonomics.syncGutterScroll.current?.(),
   });
   canDiscardRef.current = () =>
     everLoaded.current &&
@@ -358,6 +361,7 @@ function TextEditor({
     base.current = storedText;
     area.value = storedText;
     loadedText.current = area.value;
+    handoffs.capturePendingCaretSource(storedText);
     const latestTransfer = transferDraftRef.current;
     const initialTransfer = latestTransfer !== undefined && latestTransfer.id !== appliedTransferId.current ? latestTransfer : undefined;
     if (initialTransfer !== undefined) appliedTransferId.current = initialTransfer.id;
@@ -374,9 +378,14 @@ function TextEditor({
       }
     }
     ergonomics.syncDirty();
+    ergonomics.syncGutter();
     ergonomics.syncCaret();
     setLoaded(true);
   };
+
+  useLayoutEffect(() => {
+    if (kept !== null && textArea.current !== null) handoffs.scrollPendingCaret(textArea.current);
+  }, [kept, caretLine]);
 
   const showKept = (draft: Draft) => {
     keptNow.current = draft;
@@ -409,6 +418,7 @@ function TextEditor({
     void keeping.current?.flush();
     ergonomics.setImportedFileName(file.fileName);
     ergonomics.syncDirty();
+    ergonomics.syncGutter();
     if (!handoffs.applyPendingCaret(area)) {
       placeCaret(area, { start: 0, end: 0 }, true);
       ergonomics.syncCaret();
@@ -429,15 +439,18 @@ function TextEditor({
     else takeImport();
   };
 
-  // The offer goes; if it had the focus, the text area takes it, the caret on the fragment's line.
-  const withdraw = () => {
+  // The offer goes: always select any pending target line, focusing the text area only when focus was inside
+  // the offer or on `document.body` so user-moved focus elsewhere is never stolen (G19, G32).
+  const withdraw = (applyCaret = true) => {
     const area = textArea.current;
-    const hadFocus = root.current?.querySelector('.draft-offer')?.contains(document.activeElement) === true;
+    const active = document.activeElement;
+    const shouldFocus =
+      active === null || active === document.body || root.current?.querySelector('.draft-offer')?.contains(active) === true;
     keptNow.current = null;
     setKept(null);
     setDiscardFailure(null);
-    if (area !== null && hadFocus) {
-      if (!handoffs.applyPendingCaret(area)) {
+    if (area !== null && applyCaret) {
+      if (!handoffs.applyPendingCaret(area, shouldFocus) && shouldFocus) {
         placeCaret(area, { start: 0, end: 0 }, true);
         ergonomics.syncCaret();
       }
@@ -451,6 +464,7 @@ function TextEditor({
     const draft = keptNow.current;
     if (area === null || draft === null) return;
     adoptDraft(area, draft, false);
+    ergonomics.syncGutter();
     withdraw();
     ergonomics.syncDirty();
     ergonomics.syncCaret();
@@ -508,6 +522,7 @@ function TextEditor({
     ergonomics.setImportedFileName(asked.file.fileName);
     handoffs.setRestoredDraft(false);
     ergonomics.syncDirty();
+    ergonomics.syncGutter();
     placeCaret(area, { start: 0, end: 0 }, true);
     ergonomics.syncCaret();
   };
@@ -559,6 +574,7 @@ function TextEditor({
       if (mounted.current) {
         setSaving(false);
         loadedText.current = null;
+        ergonomics.syncGutter();
         setOutcome({ kind: 'errors', errors });
       }
       ended();
@@ -572,6 +588,7 @@ function TextEditor({
     }
     setSaving(false);
     loadedText.current = reply.kind === 'applied' ? text : null;
+    if (reply.kind !== 'applied') ergonomics.syncGutter();
     if (reply.kind === 'applied') {
       base.current = text;
       keeping.current?.settled();
@@ -579,6 +596,7 @@ function TextEditor({
       handoffs.setRestoredDraft(false);
       setOutcome({ kind: 'saved' });
       ergonomics.syncDirty();
+      ergonomics.syncGutter();
       handoffs.switchUnasked();
     } else if (reply.kind === 'invalid') setOutcome({ kind: 'errors', errors: documentErrors(text) });
     else if (reply.kind === 'changed') {
@@ -609,6 +627,7 @@ function TextEditor({
     ergonomics.clearDiscardFailure();
     keepText();
     ergonomics.syncDirty();
+    ergonomics.syncGutter();
     if (!handoffs.applyPendingCaret(area)) {
       placeCaret(area, { start: 0, end: 0 }, true);
       ergonomics.syncCaret();
@@ -686,32 +705,24 @@ function TextEditor({
           onSayEnter={setOfferSays}
         />
       )}
-      <textarea
-        ref={textArea}
-        className="text-view-area"
-        aria-label="Document"
-        aria-describedby="text-view-hint"
-        aria-invalid={outcome?.kind === 'errors' ? true : undefined}
-        wrap="off"
-        spellCheck={false}
-        autoComplete="off"
-        autoCapitalize="off"
-        // Read-only until it holds the stored document, from Save until the worker's reply, while a change is
-        // offered, whose merge is of the text submitted, while a kept draft is offered, until Import's file is in,
-        // and while an exit or transfer question is asked.
+      <TextLineGutter
+        textArea={textArea}
+        gutterText={ergonomics.gutterText}
+        invalid={outcome?.kind === 'errors'}
         readOnly={saveWaits || promptOpen}
+        describedBy="text-view-hint"
+        syncScrollRef={ergonomics.syncGutterScroll}
         onInput={() => {
           handoffs.setRestoredDraft(false);
           keepText();
           ergonomics.syncDirty();
+          ergonomics.syncGutter();
           ergonomics.syncCaret();
           ergonomics.clearDiscardFailure();
           setOutcome((shown) => (shown?.kind === 'saved' ? null : shown));
           ergonomics.scheduleRevalidate();
         }}
-        onKeyUp={ergonomics.syncCaret}
-        onClick={ergonomics.syncCaret}
-        onSelect={ergonomics.syncCaret}
+        onCaretChange={ergonomics.syncCaret}
         onFocus={() => setFocused('text')}
         onBlur={() => setFocused(null)}
       />

@@ -3,10 +3,23 @@
 // jump resolution, and the single dirty-state check shared by TextView and Export.
 import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { documentErrors, type DocumentError } from '../document/grammar';
-import { storedLineAtTextAreaOffset, textAreaCaretPosition, textAreaLineRange } from '../document/lines';
+import {
+  lineTextAt,
+  resolveTargetLine,
+  storedLineAtTextAreaOffset,
+  textAreaCaretPosition,
+  textAreaGutterLabels,
+  textAreaLineRange,
+} from '../document/lines';
 import { storageFailureOf, storageFailureText, type StorageFailure } from '../error-messages';
 import { COPY_TAB_URL_SAYS } from './copy-tab-url';
 import type { DraftKeeping } from './draft-keeping';
+import type { CaretLineRequest } from './settings-view';
+
+/** Formats gutter labels into one `\n`-joined text block where empty continuation rows still take one line height. */
+export function formatGutterText(labels: readonly string[]): string {
+  return labels.map((label) => (label === '' ? ' ' : label)).join('\n');
+}
 
 /** Debounce interval before live error revalidation runs while validation errors are shown. */
 export const LIVE_REVALIDATE_MS = 150;
@@ -99,15 +112,51 @@ export function activeEditorLine(
     : textAreaCaretPosition(area.value, area.selectionStart).line;
 }
 
-/** Selects 1-based `line` using stored-document coordinates when clean (S14), else textarea coordinates. */
-export function selectEditorLine(
+/** Resolves `target` to a 1-based line in `area` (stored coordinates when clean, text-matched in modified drafts unless `direct`). */
+export function resolveEditorTargetLine(
+  area: Pick<HTMLTextAreaElement, 'value'>,
+  target: number | Pick<CaretLineRequest, 'line' | 'text' | 'direct'>,
+  loadedText: string | null,
+  keeper: DraftKeeping | null,
+  storedText: string,
+): { line: number; document: string } {
+  const req = typeof target === 'number' ? { line: target } : target;
+  if (isCleanEditorText(area, loadedText, keeper, storedText)) {
+    return {
+      line: req.direct ? req.line : resolveTargetLine(storedText, req.line, req.text, false),
+      document: storedText,
+    };
+  }
+  const sourceText = req.direct ? undefined : (req.text ?? lineTextAt(storedText, req.line));
+  return {
+    line: resolveTargetLine(area.value, req.line, sourceText),
+    document: area.value,
+  };
+}
+
+/** Scrolls `area` to the resolved 1-based target line without moving focus or selection. */
+export function scrollEditorToLine(
   area: HTMLTextAreaElement,
-  line: number,
+  target: number | Pick<CaretLineRequest, 'line' | 'text' | 'direct'>,
   loadedText: string | null,
   keeper: DraftKeeping | null,
   storedText: string,
 ) {
-  selectTextAreaLine(area, line, true, isCleanEditorText(area, loadedText, keeper, storedText) ? storedText : area.value);
+  const { line, document } = resolveEditorTargetLine(area, target, loadedText, keeper, storedText);
+  scrollTextAreaToLine(area, line, document);
+}
+
+/** Selects the resolved 1-based target line, focusing `area` only when `focus` is true. */
+export function selectEditorLine(
+  area: HTMLTextAreaElement,
+  target: number | Pick<CaretLineRequest, 'line' | 'text' | 'direct'>,
+  loadedText: string | null,
+  keeper: DraftKeeping | null,
+  storedText: string,
+  focus = true,
+) {
+  const { line, document } = resolveEditorTargetLine(area, target, loadedText, keeper, storedText);
+  selectTextAreaLine(area, line, focus, document);
 }
 
 /**
@@ -162,6 +211,22 @@ export function outcomeText(outcome: Outcome): string {
   }
 }
 
+/** Scrolls `area` so the line containing UTF-16 `offset` is in view, without moving focus or selection. */
+export function scrollTextAreaToOffset(area: HTMLTextAreaElement, offset: number) {
+  const style = getComputedStyle(area);
+  const lineHeight = parseFloat(style.lineHeight);
+  if (!Number.isFinite(lineHeight) || lineHeight <= 0) return;
+  const row = textAreaCaretPosition(area.value, offset).line - 1;
+  const top = parseFloat(style.paddingTop) + row * lineHeight;
+  if (top < area.scrollTop || top + lineHeight > area.scrollTop + area.clientHeight) area.scrollTop = Math.max(0, top - (area.clientHeight - lineHeight) / 2);
+  area.scrollLeft = 0;
+}
+
+/** Scrolls `area` so 1-based `line` is in view, without moving focus or selection. */
+export function scrollTextAreaToLine(area: HTMLTextAreaElement, line: number, document = area.value) {
+  scrollTextAreaToOffset(area, textAreaLineRange(document, line).start);
+}
+
 /**
  * Sets the textarea selection to `[range.start, range.end]` and scrolls that line into view; with `focus`, the
  * textarea takes focus first and is scrolled whole into view. Its lines do not wrap, so the line's top is its
@@ -173,12 +238,7 @@ export function placeCaret(area: HTMLTextAreaElement, range: { start: number; en
     area.scrollIntoView({ block: 'nearest' });
   }
   area.setSelectionRange(range.start, range.end);
-  const style = getComputedStyle(area);
-  const lineHeight = parseFloat(style.lineHeight);
-  const row = textAreaCaretPosition(area.value, range.start).line - 1;
-  const top = parseFloat(style.paddingTop) + row * lineHeight;
-  if (top < area.scrollTop || top + lineHeight > area.scrollTop + area.clientHeight) area.scrollTop = Math.max(0, top - (area.clientHeight - lineHeight) / 2);
-  area.scrollLeft = 0;
+  scrollTextAreaToOffset(area, range.start);
 }
 
 /** Selects the whole target line (without its line break) and scrolls it into view. */
@@ -224,6 +284,8 @@ export function useTextEditorErgonomics({
   const discardInFlight = useRef(false);
   const [discardFailure, setDiscardFailure] = useState<StorageFailure | null>(null);
   const [caret, setCaret] = useState<CaretPosition>({ line: 1, column: 1 });
+  const [gutterText, setGutterText] = useState('1');
+  const syncGutterScroll = useRef<(() => void) | null>(null);
   const revalidateTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const showingErrors = useRef(false);
   showingErrors.current = outcome?.kind === 'errors';
@@ -259,6 +321,15 @@ export function useTextEditorErgonomics({
     if (area === null) return;
     const pos = currentCaretPosition(area);
     setCaret((prev) => (prev.line === pos.line && prev.column === pos.column ? prev : pos));
+    syncGutterScroll.current?.();
+  };
+  const syncGutter = () => {
+    const area = textArea.current;
+    if (area === null) return;
+    const clean = isCleanEditorText(area, loadedText.current, keeping.current, stored.current);
+    const next = formatGutterText(textAreaGutterLabels(area.value, clean ? stored.current : undefined));
+    setGutterText((prev) => (prev === next ? prev : next));
+    syncGutterScroll.current?.();
   };
   const scheduleRevalidate = () => {
     if (!showingErrors.current) return;
@@ -313,6 +384,7 @@ export function useTextEditorErgonomics({
     setOutcome(null);
     syncDirty();
     placeCaret(area, { start: 0, end: 0 }, true);
+    syncGutter();
     syncCaret();
   };
 
@@ -325,6 +397,9 @@ export function useTextEditorErgonomics({
     discardFailure,
     clearDiscardFailure: () => setDiscardFailure(null),
     caret,
+    gutterText,
+    syncGutterScroll,
+    syncGutter,
     syncDirty,
     syncCaret,
     clearRevalidate,

@@ -1,5 +1,14 @@
 import { expect, test } from 'vitest';
-import { splitLines, storedLineAtTextAreaOffset, textAreaCaretPosition, textAreaLineRange, textAreaLineStart } from './lines';
+import {
+  lineTextAt,
+  resolveTargetLine,
+  splitLines,
+  storedLineAtTextAreaOffset,
+  textAreaCaretPosition,
+  textAreaGutterLabels,
+  textAreaLineRange,
+  textAreaLineStart,
+} from './lines';
 
 const rejoin = (document: string) => splitLines(document).map(({ text, ending }) => text + ending).join('');
 
@@ -102,4 +111,65 @@ test('storedLineAtTextAreaOffset maps clean textarea offsets back to stored-docu
   expect(storedLineAtTextAreaOffset(loneCr, 'x  https://x/\ny  https://y/\n'.length)).toBe(2);
   expect(storedLineAtTextAreaOffset('a\r\r\nb', 'a\n\n'.length)).toBe(2);
   expect(storedLineAtTextAreaOffset('', 0)).toBe(1);
+});
+
+test('lineTextAt returns the exact line text without its ending, or undefined out of range', () => {
+  const doc = 'a  https://a/\r\nb  https://b/ \\ note\rmore\nc  https://c/\n';
+  expect(lineTextAt(doc, 0)).toBeUndefined();
+  expect(lineTextAt(doc, 1)).toBe('a  https://a/');
+  expect(lineTextAt(doc, 2)).toBe('b  https://b/ \\ note\rmore');
+  expect(lineTextAt(doc, 3)).toBe('c  https://c/');
+  expect(lineTextAt(doc, 4)).toBe('');
+  expect(lineTextAt(doc, 5)).toBeUndefined();
+});
+
+test('resolveTargetLine locates shifted, repeated, lone-CR normalized, and edited fallback targets', () => {
+  const draft = ['top1  https://t1/', 'top2  https://t2/', 'a  https://a/', 'b  https://b/', 'c  https://c/'].join('\n');
+  // Shifted down by 2 lines.
+  expect(resolveTargetLine(draft, 2, 'b  https://b/')).toBe(4);
+  // Missing / edited target falls back to clamped line number.
+  expect(resolveTargetLine(draft, 2, 'edited  https://b/')).toBe(2);
+  expect(resolveTargetLine(draft, 99, 'edited  https://b/')).toBe(5);
+  expect(resolveTargetLine(draft, 0, 'edited  https://b/')).toBe(1);
+  // Without sourceText, uses clamped line directly.
+  expect(resolveTargetLine(draft, 3)).toBe(3);
+
+  // Repeated text picks the match nearest to the requested line, preferring earlier on tie.
+  const repeated = ['dup', 'x', 'y', 'z', 'dup', 'w', 'dup'].join('\n');
+  expect(resolveTargetLine(repeated, 4, 'dup')).toBe(5);
+  expect(resolveTargetLine(repeated, 6, 'dup')).toBe(5); // tie: distance 1 to 5 and 7 -> earlier line 5
+  expect(resolveTargetLine(repeated, 7, 'dup')).toBe(7);
+  expect(resolveTargetLine(repeated, 2, 'dup')).toBe(1);
+
+  // Lone-CR stored line normalized to LF rows in a textarea draft matches its first visual row.
+  const normalizedDraft = ['prepended', 'a  https://a/ \\ note', 'continued', 'b  https://b/'].join('\n');
+  expect(resolveTargetLine(normalizedDraft, 1, 'a  https://a/ \\ note\rcontinued')).toBe(2);
+  // Against a stored document that still holds the lone CR, matches directly; with matchNormalized=false,
+  // two separate LF lines (`broken\ncontinued`) are not mistaken for one lone-CR line (`broken\rcontinued`).
+  const storedWithCr = 'prepended\na  https://a/ \\ note\rcontinued\nb  https://b/';
+  expect(resolveTargetLine(storedWithCr, 1, 'a  https://a/ \\ note\rcontinued', false)).toBe(2);
+  const storedDistinguish = 'top\nbroken\ncontinued\nx\ny\nz\nw\nbroken\rcontinued';
+  expect(resolveTargetLine(storedDistinguish, 4, 'broken\rcontinued', false)).toBe(8);
+
+  // Large lone-CR source against a large LF draft resolves linearly without quadratic blowup.
+  const manyCr = `${'\r'.repeat(60_000)}broken`;
+  const manyLf = `${'\n'.repeat(120_000)}broken`;
+  const started = Date.now();
+  expect(resolveTargetLine(manyLf, 1, manyCr)).toBe(60_001);
+  expect(Date.now() - started).toBeLessThan(500);
+
+  // Infinity clamps to the last line rather than line 1.
+  expect(resolveTargetLine(draft, Infinity)).toBe(5);
+});
+
+test('textAreaGutterLabels leaves continuation rows blank for clean lone-CR lines and numbers edited lines directly', () => {
+  const loneCrDoc = 'mail  https://mail.example/ \\ note\rcontinued\ncal  https://cal.example/\n';
+  const normalized = loneCrDoc.replace(/\r\n?/g, '\n');
+  expect(textAreaGutterLabels(normalized, loneCrDoc)).toEqual(['1', '', '2', '3']);
+  // CR before CRLF and consecutive lone CRs each emit one blank continuation slot per lone CR.
+  expect(textAreaGutterLabels('a\n\nb\n', 'a\r\r\nb\r\n')).toEqual(['1', '', '2', '3']);
+  expect(textAreaGutterLabels('a\n\nb\n', 'a\r\rb\n')).toEqual(['1', '', '', '2']);
+  // Once edited (no storedText passed), every textarea line is numbered 1..N.
+  expect(textAreaGutterLabels(normalized)).toEqual(['1', '2', '3', '4']);
+  expect(textAreaGutterLabels('')).toEqual(['1']);
 });

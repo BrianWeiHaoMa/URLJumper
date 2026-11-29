@@ -85,9 +85,9 @@ export function PopupSettings({ tabUrl, windowId, tabId, opensOn, registerBefore
     if (switchGuard.current === null) proceed();
     else switchGuard.current.switching(view, proceed);
   };
-  const showTextView = (line: number) => {
+  const showTextView = (line: number, text?: string) => {
     caretId.current += 1;
-    setCaretLine({ line, id: caretId.current });
+    setCaretLine({ line, id: caretId.current, text });
     setShown(TEXT_VIEW);
   };
 
