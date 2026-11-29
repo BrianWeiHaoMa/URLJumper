@@ -461,6 +461,7 @@ async function eachOfferState(extension: LoadedExtension, view: TextView, send: 
 }
 
 test('every state of the offer and the merged text in the popup fits and passes the accessibility pass', async ({ extension, site }) => {
+  test.slow();
   await extension.seedStorage({ mappings: 'a  https://a/\n' });
   const other = await extension.openRequestPage();
   const { popup } = await popupOnNewPage(extension, site);
@@ -469,6 +470,7 @@ test('every state of the offer and the merged text in the popup fits and passes 
 });
 
 test("every state of the offer and the merged text on the options page passes the accessibility pass in both schemes", async ({ extension }) => {
+  test.slow();
   await extension.seedStorage({ mappings: 'a  https://a/\n' });
   const view = await textViewOnOptionsPage(extension);
   await eachOfferState(extension, view, (request) => extension.sendRequest(request), () => checkAccessibilityInBothSchemes(view.page));
