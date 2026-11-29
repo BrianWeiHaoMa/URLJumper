@@ -340,3 +340,98 @@ test('dirty Open in tab transfer lands on the exact draft coordinate instead of 
   await expect.poll(() => caret(optView.area)).toMatchObject({ focused: true, line: 2, wholeLine: true });
   expect(await selectedText(optView.area)).toBe('n2  https://n2.example/');
 });
+
+test('clicking the line-number gutter leaves focus, selection, and caret unchanged in both popup and options tab', async ({ extension, site }) => {
+  const stored = ['mail  https://mail.example/', 'cal  https://cal.example/', 'docs  https://docs.example/', ''].join('\n');
+  await extension.seedStorage({ mappings: stored });
+
+  const assertGutterUnselectable = async (page: Page, area: Locator, save: Locator) => {
+    const gutter = page.locator('.text-view-gutter');
+    const box = await gutter.boundingBox();
+    expect(box).not.toBeNull();
+    const clickX = box!.x + box!.width / 2;
+    const clickY = box!.y + 24;
+
+    const styles = await page.evaluate(() => {
+      const g = document.querySelector<HTMLTextAreaElement>('.text-view-gutter')!;
+      const a = document.querySelector<HTMLTextAreaElement>('.text-view-area')!;
+      const ed = document.querySelector<HTMLDivElement>('.text-view-editor')!;
+      return {
+        gutterUserSelect: getComputedStyle(g).userSelect,
+        gutterCaretColor: getComputedStyle(g).caretColor,
+        editorUserSelect: getComputedStyle(ed).userSelect,
+        editorCursor: getComputedStyle(ed).cursor,
+        areaUserSelect: getComputedStyle(a).userSelect,
+      };
+    });
+    expect(styles).toEqual({
+      gutterUserSelect: 'none',
+      gutterCaretColor: 'rgba(0, 0, 0, 0)',
+      editorUserSelect: 'none',
+      editorCursor: 'default',
+      areaUserSelect: 'text',
+    });
+
+    // Click and double-click the gutter while the textarea holds a caret: focus and textarea selection stay intact.
+    await area.click();
+    await area.evaluate((el: HTMLTextAreaElement) => {
+      el.setSelectionRange(2, 4);
+    });
+    await page.mouse.click(clickX, clickY);
+    await page.mouse.dblclick(clickX, clickY);
+    const afterFromArea = await page.evaluate(() => {
+      const a = document.querySelector<HTMLTextAreaElement>('.text-view-area')!;
+      return {
+        activeClass: document.activeElement?.className ?? '',
+        selectionStart: a.selectionStart,
+        selectionEnd: a.selectionEnd,
+      };
+    });
+    expect(afterFromArea).toEqual({
+      activeClass: 'text-view-area',
+      selectionStart: 2,
+      selectionEnd: 4,
+    });
+
+    // Click and double-click the gutter while Save is focused: focus stays on Save and no DOM selection/caret lands on the editor or gutter.
+    await save.focus();
+    await page.evaluate(() => {
+      window.getSelection()?.removeAllRanges();
+    });
+    await page.mouse.click(clickX, clickY);
+    await page.mouse.dblclick(clickX, clickY);
+    const afterFromSave = await page.evaluate(
+      () =>
+        new Promise<{ activeTag: string; activeClass: string; selType: string; selText: string }>((resolve) => {
+          requestAnimationFrame(() => {
+            const sel = window.getSelection();
+            resolve({
+              activeTag: document.activeElement?.tagName ?? '',
+              activeClass: document.activeElement?.className ?? '',
+              selType: sel?.type ?? 'None',
+              selText: sel?.toString() ?? '',
+            });
+          });
+        }),
+    );
+    expect(afterFromSave.activeTag).toBe('BUTTON');
+    expect(afterFromSave.activeClass).toContain('settings-button-primary');
+    expect(afterFromSave.selType).toBe('None');
+    expect(afterFromSave.selText).toBe('');
+
+    // Clicking and selecting inside the actual textarea still works normally.
+    await area.click();
+    await expect(area).toBeFocused();
+    await area.evaluate((el: HTMLTextAreaElement) => {
+      el.setSelectionRange(0, 4);
+    });
+    expect(await selectedText(area)).toBe('mail');
+  };
+
+  const { popup } = await popupOnNewPage(extension, site, 'Gutter click popup');
+  const popView = await textViewInPopup(popup);
+  await assertGutterUnselectable(popup, popView.area, popView.save);
+
+  const optView = await textViewOnOptionsPage(extension);
+  await assertGutterUnselectable(optView.page, optView.area, optView.save);
+});

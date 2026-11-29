@@ -77,7 +77,13 @@ export function TextLineGutter({
   }, [gutterText]);
 
   return (
-    <div className="text-view-editor">
+    <div
+      className="text-view-editor"
+      onMouseDown={(event) => {
+        // Keep clicks on the decorative gutter from focusing `.view` in the popup or placing a caret/selection near the gutter.
+        if (event.target !== textArea.current) event.preventDefault();
+      }}
+    >
       <textarea
         ref={gutterRef}
         className="text-view-gutter"

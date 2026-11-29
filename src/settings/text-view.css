@@ -28,6 +28,8 @@
   align-items: flex-start;
   width: 100%;
   overflow: visible;
+  cursor: default;
+  user-select: none;
 }
 
 .popup .text-view-editor {
@@ -55,6 +57,7 @@
   resize: none;
   pointer-events: none;
   user-select: none;
+  caret-color: transparent;
 }
 
 .popup .text-view-gutter {
@@ -89,6 +92,7 @@
   border: 1px solid var(--line-control);
   border-radius: 0 6px 6px 0;
   resize: none;
+  user-select: text;
 }
 
 .popup .text-view-area {
