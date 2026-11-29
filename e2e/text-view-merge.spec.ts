@@ -345,12 +345,13 @@ test('after the change is brought in, the text area is editable, the status says
   await expect(view.status).toHaveText(MERGED);
 });
 
-test('a merged text whose lines repeat a name lists the repeat by its line at the next Save, which stores nothing', async ({ extension }) => {
+test('a merged text whose lines repeat a name from a base-line rename lists the repeat by its line at the next Save, which stores nothing', async ({ extension }) => {
   const original = 'a  https://a/\nb  https://b/\n';
   await extension.seedStorage({ mappings: original });
   const view = await textViewOnOptionsPage(extension);
   await typeAtEnd(view, 'x  https://draft-x/\n');
-  const stored = `x  https://stored-x/\n${original}`;
+  // Stored replaces base line `a` with `x` (not a pure insertion), so both settle and G17 guards Save.
+  const stored = 'x  https://stored-x/\nb  https://b/\n';
   expect(await extension.sendRequest({ kind: 'replace', text: stored, base: original })).toMatchObject({ kind: 'applied' });
   await refused(extension, view, stored);
   await expect(view.conflicts).toHaveCount(0);
@@ -358,8 +359,64 @@ test('a merged text whose lines repeat a name lists the repeat by its line at th
   await expect(view.area).toHaveValue(`${stored}x  https://draft-x/\n`);
   await view.save.click();
   await expect(view.status).toHaveText('Not saved: 1 error');
-  await expect(view.errors).toHaveText(['Line 4: expected a name of its own, but line 1 has this name']);
+  await expect(view.errors).toHaveText(['Line 3: expected a name of its own, but line 1 has this name']);
   expect(await storedDocument(extension)).toBe(stored);
+});
+
+test('a same-gap colliding name isolates only the colliding pair and keeps unrelated additions from both sides', async ({ extension }) => {
+  const original = 'a  https://a/\n';
+  await extension.seedStorage({ mappings: original });
+  const view = await textViewOnOptionsPage(extension);
+  await typeAtEnd(view, 'docs  https://draft-docs/\ndraftOnly  https://draft-only/\n');
+  const stored = `${original}storedOnly  https://stored-only/\nDocs  https://stored-docs/\n`;
+  expect(await extension.sendRequest({ kind: 'replace', text: stored, base: original })).toMatchObject({ kind: 'applied' });
+
+  await refused(extension, view, stored);
+  await expect(view.conflicts).toHaveCount(1);
+  const conflict = view.conflicts.first();
+  await expect(version(conflict, 'stored')).toHaveAccessibleName('Stored document, line 3 Docs https://stored-docs/');
+  await expect(version(conflict, 'yours')).toHaveAccessibleName('Your text, line 2 docs https://draft-docs/');
+  await version(conflict, 'yours').click();
+  await broughtInAndSaved(extension, view, `${original}storedOnly  https://stored-only/\ndocs  https://draft-docs/\ndraftOnly  https://draft-only/\n`);
+});
+
+for (const side of ['stored', 'yours'] as const) {
+  test(`same-name mapping insertions at different gaps offer one conflict and place ${side === 'stored' ? 'the stored line at its gap' : 'your line at its gap'}`, async ({ extension }) => {
+    const original = '\\ Work\na  https://a/\n\n\\ Home\nb  https://b/\n';
+    await extension.seedStorage({ mappings: original });
+    const view = await textViewOnOptionsPage(extension);
+    await typeAtEnd(view, 'Docs  https://home-docs/\n');
+    const stored = '\\ Work\na  https://a/\ndocs  https://work-docs/\n\n\\ Home\nb  https://b/\n';
+    expect(await extension.sendRequest({ kind: 'replace', text: stored, base: original })).toMatchObject({ kind: 'applied' });
+
+    await refused(extension, view, stored);
+    await expect(view.conflicts).toHaveCount(1);
+    const conflict = view.conflicts.first();
+    await expect(version(conflict, 'stored')).toHaveAccessibleName('Stored document, line 3 docs https://work-docs/');
+    await expect(version(conflict, 'yours')).toHaveAccessibleName('Your text, line 6 Docs https://home-docs/');
+    if (side === 'stored') await checkAccessibilityInBothSchemes(view.page);
+    await version(conflict, side).click();
+    await broughtInAndSaved(extension, view, side === 'stored' ? stored : `${original}Docs  https://home-docs/\n`);
+  });
+}
+
+test('both sides moving and rewriting the same base mapping to different gaps offers one conflict and saves cleanly', async ({ extension }) => {
+  const original = 'old  https://old/\na  https://a/\nb  https://b/\n';
+  const stored = 'a  https://a/\nold  https://stored-moved/\nb  https://b/\n';
+  const draft = 'a  https://a/\nb  https://b/\nOld  https://draft-moved/\n';
+  await extension.seedStorage({ mappings: original });
+  const view = await textViewOnOptionsPage(extension);
+  await view.area.evaluate((area: HTMLTextAreaElement) => area.select());
+  await view.page.keyboard.insertText(draft);
+  expect(await extension.sendRequest({ kind: 'replace', text: stored, base: original })).toMatchObject({ kind: 'applied' });
+
+  await refused(extension, view, stored);
+  await expect(view.conflicts).toHaveCount(1);
+  const conflict = view.conflicts.first();
+  await expect(version(conflict, 'stored')).toHaveAccessibleName('Stored document, line 2 old https://stored-moved/');
+  await expect(version(conflict, 'yours')).toHaveAccessibleName('Your text, line 3 Old https://draft-moved/');
+  await version(conflict, 'stored').click();
+  await broughtInAndSaved(extension, view, stored);
 });
 
 const STATES_BASE = 'a  https://a/\nb  https://b/\nc  https://c/\n';

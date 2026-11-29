@@ -4,7 +4,7 @@
 // the text's, with where each is in its own text; none is chosen in advance, so no change of either side is
 // dropped on a keypress, and the action brings nothing in until every part has a version.
 import { useEffect, useId, useRef, useState } from 'react';
-import { mergedText, type MergePart, type MergeSide, type MergeVersion } from '../document/merge';
+import { mergeConflicts, mergedText, type MergePart, type MergeSide, type MergeVersion } from '../document/merge';
 
 interface MergeOfferProps {
   parts: readonly MergePart[];
@@ -20,7 +20,7 @@ const SIDES = ['stored', 'submitted'] as const;
 
 export function MergeOffer({ parts, onBringIn, onSayEnter }: MergeOfferProps) {
   const id = useId();
-  const conflicts = parts.flatMap((part) => (part.kind === 'conflict' ? [part] : []));
+  const conflicts = mergeConflicts(parts);
   const [choices, setChoices] = useState<readonly (MergeSide | undefined)[]>(() => conflicts.map(() => undefined));
   const [missingShown, setMissingShown] = useState(false);
   const [focused, setFocused] = useState<Focused>(null);

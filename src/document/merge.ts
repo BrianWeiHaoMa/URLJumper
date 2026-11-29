@@ -13,32 +13,51 @@
 // once. Two insertions at one gap are brought in together: the stored side's lines, then those of the submitted
 // text the line diff of the two leaves unpaired, so the lines it pairs, which both inserted, are there once (a
 // Save that landed without its reply comes back once however much was typed after it) and every other line of
-// both is kept, the stored side's first; unless a line only one side inserted shares a name (F4) with a line
-// only the other inserted, which makes the two insertions a conflict. Every other region is offered in both
-// versions, none chosen in advance, for the user's choice.
+// both is kept, the stored side's first.
+//
+// Among those unpaired same-gap additions and the lines one side inserted, replacing no base line, in a region
+// the other left alone, a mapping line from one side that shares a name (F4) with a mapping line from the other
+// forms one conflict of those two lines alone: the chosen line stays where its side put it (the first position
+// carries the conflict with `at` set to its side, and the second carries a `placement` referencing that conflict)
+// and the lines around both are kept as before, also where both sides removed a base mapping with that name, in
+// place of each line's conflict with no line.
 //
 // A move is a removal and an insertion, so a mapping line one view moved or re-added and the other deleted would
 // come back as a lone insertion, and a deletion saved in one view would be undone silently by the other (G18).
 // So the names, as F4 compares them, of the mapping lines both sides removed (base lines a change of each side
 // replaces, as the line diff pairs lines by content, whatever the region comes to) are gathered first, since the
-// re-add can come before the removal; then each line one side alone inserted that carries such a name, in a change only that
-// side made or among the lines both inserted at one gap, is offered as a conflict of its own between that line
-// and no line, the lines around it settled as before. A line both sides inserted carries no such conflict.
+// re-add can come before the removal; then each unpaired line one side alone inserted that carries such a name
+// is offered as a conflict of its own between that line and no line, the lines around it settled as before.
 import { comparableLineName, comparableName, readDocument, type ReadLine } from './grammar';
 import { lineChanges, type LineChange } from './line-diff';
 import { splitLines } from './lines';
 
 export type MergeSide = 'stored' | 'submitted';
 
-/** One side's version of a region both changed: its lines, and where they are in that side's own text. */
+/** One side's version of a conflict: its lines, and where they are in that side's own text. */
 export interface MergeVersion {
   lines: string[];
   /** The number, from 1, of the version's first line in its side's text; with no lines, of the line that follows where they were. */
   line: number;
 }
 
-/** A part of the merge, in document order: lines settled, or a region both sides changed differently. */
-export type MergePart = { kind: 'settled'; lines: string[] } | { kind: 'conflict'; stored: MergeVersion; submitted: MergeVersion };
+/**
+ * One logical conflict offered for a single choice between the stored document and the draft. When `at` is set,
+ * this part sits at that side's insertion slot and emits its lines only when `at` is chosen; the other side's
+ * lines sit at a matching `placement` part referencing this conflict's index.
+ */
+export interface MergeConflict {
+  kind: 'conflict';
+  stored: MergeVersion;
+  submitted: MergeVersion;
+  at?: MergeSide;
+}
+
+/** A part of the merge, in document order: settled lines, a logical conflict, or a paired side's placement slot. */
+export type MergePart =
+  | { kind: 'settled'; lines: string[] }
+  | MergeConflict
+  | { kind: 'placement'; conflict: number; side: MergeSide; lines: string[] };
 
 type SideChange = LineChange & { side: MergeSide };
 
@@ -52,9 +71,33 @@ interface Region {
   versions?: Record<MergeSide, MergeVersion>;
 }
 
+/** A colliding pair of pure-insertion mapping lines sharing an F4 name, resolved by one logical conflict choice. */
+interface CollisionPair {
+  stored: MergeVersion;
+  submitted: MergeVersion;
+  /** Index among logical `MergeConflict` parts, assigned on first appearance in document order; -1 until emitted. */
+  conflict: number;
+}
+
+/** An insertion line eligible for F4 name-collision pairing across or within gaps. */
+interface Candidate {
+  text: string;
+  side: MergeSide;
+  line: number;
+  otherLine: number;
+  pair?: CollisionPair;
+}
+
+type GapEntry = { kind: 'shared'; text: string } | { kind: 'only'; candidate: Candidate };
+
+/** The logical conflicts of `parts`, in document order, matching the indices expected by `mergedText`. */
+export function mergeConflicts(parts: readonly MergePart[]): MergeConflict[] {
+  return parts.filter((part): part is MergeConflict => part.kind === 'conflict');
+}
+
 /**
- * The merge of `submitted`, a text written over `base`, with `stored`, the stored document now: settled lines
- * and conflicts in document order, consecutive settled lines in one part.
+ * The merge of `submitted`, a text written over `base`, with `stored`, the stored document now: settled lines,
+ * logical conflicts, and placement slots in document order, consecutive settled lines in one part.
  */
 export function mergeTexts(base: string, submitted: string, stored: string): MergePart[] {
   // An empty base splits as `['']`, so a side ending with a break matches that empty line as an insertion
@@ -74,13 +117,24 @@ export function mergeTexts(base: string, submitted: string, stored: string): Mer
   }
   const regions = regionsOf(baseLines, storedLines, submittedLines);
   const removed = removedByBoth(base, regions);
+  const { oneSidedInsertions, sharedGapEntries } = pairCollisions(regions, stored, submitted);
 
+  // Pass 2: emit parts in document order.
   const parts: MergePart[] = [];
+  let conflictCount = 0;
   const settle = (lines: readonly string[], from = 0, to = lines.length) => {
     if (from >= to) return;
     let last = parts[parts.length - 1];
     if (last?.kind !== 'settled') parts.push((last = { kind: 'settled', lines: [] }));
     for (let at = from; at < to; at++) last.lines.push(lines[at]!);
+  };
+  const emitPlacement = (pair: CollisionPair, side: MergeSide) => {
+    if (pair.conflict === -1) {
+      pair.conflict = conflictCount++;
+      parts.push({ kind: 'conflict', stored: pair.stored, submitted: pair.submitted, at: side });
+    } else {
+      parts.push({ kind: 'placement', conflict: pair.conflict, side, lines: pair[side].lines });
+    }
   };
   // A line `side` alone inserted, at `line` of its text: settled, unless it carries a name both sides removed;
   // then offered against no line, at `otherLine` of the other side's text.
@@ -89,29 +143,104 @@ export function mergeTexts(base: string, submitted: string, stored: string): Mer
     if (name === null || !removed.has(name)) return settle([text]);
     const inserted = { lines: [text], line };
     const none = { lines: [], line: otherLine };
+    conflictCount++;
     parts.push(side === 'stored' ? { kind: 'conflict', stored: inserted, submitted: none } : { kind: 'conflict', stored: none, submitted: inserted });
   };
-  let baseAt = 0;
+  const emitCandidate = (candidate: Candidate) => {
+    if (candidate.pair !== undefined) emitPlacement(candidate.pair, candidate.side);
+    else insert(candidate.text, candidate.side, candidate.line, candidate.otherLine);
+  };
 
-  for (const { start, end, changes, at, versions } of regions) {
+  let baseAt = 0;
+  regions.forEach(({ start, end, changes, at, versions }, index) => {
     settle(baseLines, baseAt, start);
     baseAt = end;
     if (versions === undefined) {
-      const { side, lines } = changes[0]!;
-      lines.forEach((text, i) => insert(text, side, at[side] + i, at[other(side)]));
-    } else if (start === end) {
-      const together = bothInserted(versions.stored.lines, versions.submitted.lines);
-      if (together === null) parts.push({ kind: 'conflict', ...versions });
-      for (const { text, only } of together ?? []) {
-        if (only === undefined) settle([text]);
-        else insert(text, only.side, at[only.side] + only.at, at[other(only.side)] + only.otherAt);
+      const pure = oneSidedInsertions.get(index);
+      if (pure !== undefined) {
+        pure.forEach(emitCandidate);
+      } else {
+        const { side, lines } = changes[0]!;
+        lines.forEach((text, i) => insert(text, side, at[side] + i, at[other(side)]));
       }
-    } else if (sameLines(versions.stored.lines, versions.submitted.lines)) settle(versions.stored.lines);
-    else parts.push({ kind: 'conflict', ...versions });
-  }
+    } else if (start === end) {
+      for (const entry of sharedGapEntries.get(index)!) {
+        if (entry.kind === 'shared') settle([entry.text]);
+        else emitCandidate(entry.candidate);
+      }
+    } else if (sameLines(versions.stored.lines, versions.submitted.lines)) {
+      settle(versions.stored.lines);
+    } else {
+      conflictCount++;
+      parts.push({ kind: 'conflict', ...versions });
+    }
+  });
   settle(baseLines, baseAt);
   if (trailingBreak) settle(['']);
   return parts;
+}
+
+/**
+ * Expands pure-insertion regions (one-sided `start === end` and shared-gap unpaired lines) and FIFO-pairs
+ * mapping lines from opposite sides that share an F4 name, ignoring unreadable legacy duplicates.
+ */
+function pairCollisions(
+  regions: readonly Region[],
+  stored: string,
+  submitted: string,
+): { oneSidedInsertions: Map<number, Candidate[]>; sharedGapEntries: Map<number, GapEntry[]> } {
+  const sideTexts = { stored, submitted };
+  const sideReads: Partial<Record<MergeSide, ReadLine[]>> = {};
+  const mappingNameAt = (side: MergeSide, line: number): string | null => {
+    const read = (sideReads[side] ??= readDocument(sideTexts[side]).lines)[line - 1];
+    return read?.kind === 'mapping' ? comparableName(read.mapping.name) : null;
+  };
+  const candidatesByName: Record<MergeSide, Map<string, Candidate[]>> = { stored: new Map(), submitted: new Map() };
+  const recordCandidate = (candidate: Candidate) => {
+    const name = mappingNameAt(candidate.side, candidate.line);
+    if (name === null) return;
+    let list = candidatesByName[candidate.side].get(name);
+    if (list === undefined) candidatesByName[candidate.side].set(name, (list = []));
+    list.push(candidate);
+  };
+
+  const oneSidedInsertions = new Map<number, Candidate[]>();
+  const sharedGapEntries = new Map<number, GapEntry[]>();
+  regions.forEach(({ start, end, changes, at, versions }, index) => {
+    if (versions === undefined) {
+      if (start !== end) return;
+      const { side, lines } = changes[0]!;
+      const list: Candidate[] = lines.map((text, i) => ({ text, side, line: at[side] + i, otherLine: at[other(side)] }));
+      list.forEach(recordCandidate);
+      oneSidedInsertions.set(index, list);
+    } else if (start === end) {
+      const entries: GapEntry[] = bothInserted(versions.stored.lines, versions.submitted.lines).map(({ text, only }) => {
+        if (only === undefined) return { kind: 'shared', text };
+        const candidate: Candidate = { text, side: only.side, line: at[only.side] + only.at, otherLine: at[other(only.side)] + only.otherAt };
+        recordCandidate(candidate);
+        return { kind: 'only', candidate };
+      });
+      sharedGapEntries.set(index, entries);
+    }
+  });
+
+  for (const [name, storedCandidates] of candidatesByName.stored) {
+    const submittedCandidates = candidatesByName.submitted.get(name);
+    if (submittedCandidates === undefined) continue;
+    const count = Math.min(storedCandidates.length, submittedCandidates.length);
+    for (let i = 0; i < count; i++) {
+      const s = storedCandidates[i]!;
+      const d = submittedCandidates[i]!;
+      const pair: CollisionPair = {
+        stored: { lines: [s.text], line: s.line },
+        submitted: { lines: [d.text], line: d.line },
+        conflict: -1,
+      };
+      s.pair = pair;
+      d.pair = pair;
+    }
+  }
+  return { oneSidedInsertions, sharedGapEntries };
 }
 
 /** Each side's changes against the base, joined into regions where they meet, in base order. */
@@ -189,11 +318,19 @@ export function mergedText(parts: readonly MergePart[], choices: readonly MergeS
   for (const part of parts) {
     if (part.kind === 'settled') {
       for (const line of part.lines) lines.push(line);
-      continue;
+    } else if (part.kind === 'conflict') {
+      const side = choices[conflict++];
+      if (side === undefined) throw new Error(`no version chosen for conflict ${conflict}`);
+      if (part.at === undefined || part.at === side) {
+        for (const line of part[side].lines) lines.push(line);
+      }
+    } else {
+      const side = choices[part.conflict];
+      if (side === undefined) throw new Error(`no version chosen for conflict ${part.conflict + 1}`);
+      if (side === part.side) {
+        for (const line of part.lines) lines.push(line);
+      }
     }
-    const side = choices[conflict++];
-    if (side === undefined) throw new Error(`no version chosen for conflict ${conflict}`);
-    for (const line of part[side].lines) lines.push(line);
   }
   return lines.join('\n');
 }
@@ -229,14 +366,10 @@ interface GapLine {
  * The lines the stored side and the submitted text inserted at one gap, brought in together: the stored side's,
  * then the submitted text's that the line diff of the two leaves unpaired, so the lines it pairs are there once
  * and the other lines of both are kept, the stored side's first, as *How* orders lines inserted at one gap
- * even where the submitted text put one of its own before a line both inserted; null when a line only one side
- * inserted shares a name with a line only the other inserted.
+ * even where the submitted text put one of its own before a line both inserted.
  */
-function bothInserted(stored: readonly string[], submitted: readonly string[]): GapLine[] | null {
+function bothInserted(stored: readonly string[], submitted: readonly string[]): GapLine[] {
   const changes = lineChanges(stored, submitted);
-  const storedOnly = changes.flatMap((change) => stored.slice(change.start, change.end));
-  const submittedOnly = changes.flatMap((change) => change.lines);
-  if (shareName(storedOnly, submittedOnly)) return null;
   const lines: GapLine[] = stored.map((text) => ({ text }));
   // The submitted insertion's line count less the stored one's, over the changes before: where a stored line is in it.
   let shift = 0;
@@ -265,13 +398,4 @@ function sideText(baseLines: readonly string[], region: readonly SideChange[], s
 
 function sameLines(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((line, at) => line === b[at]);
-}
-
-/** Whether a line of `a` and a line of `b` have one name, compared as F4 compares names. */
-function shareName(a: readonly string[], b: readonly string[]): boolean {
-  const names = new Set(a.map(comparableLineName).filter((name) => name !== null));
-  return b.some((line) => {
-    const name = comparableLineName(line);
-    return name !== null && names.has(name);
-  });
 }

@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { documentErrors } from './grammar';
-import { mergedText, mergeTexts, type MergePart } from './merge';
+import { mergeConflicts, mergedText, mergeTexts, type MergePart } from './merge';
 
-const conflictsOf = (parts: readonly MergePart[]) => parts.flatMap((part) => (part.kind === 'conflict' ? [part] : []));
+const conflictsOf = (parts: readonly MergePart[]) => mergeConflicts(parts);
 /** Each conflict's versions as lines, the stored side's first. */
 const versionsOf = (parts: readonly MergePart[]) => conflictsOf(parts).map((conflict) => [conflict.stored.lines, conflict.submitted.lines]);
 
@@ -62,9 +62,12 @@ describe('insertions at one gap', () => {
     expect(settled('a  https://a/\n', 'a  https://a/\nsame  https://s/\n', 'a  https://a/\n\\ same\n')).toBe('a  https://a/\n\\ same\nsame  https://s/\n');
   });
 
-  test('a shared name among several lines inserted makes the whole of each side\'s insertion a version', () => {
-    const parts = mergeTexts('a  https://a/\nz  https://z/\n', 'a  https://a/\nx  https://d/\n\\ mine\nz  https://z/\n', 'a  https://a/\n\\ theirs\nX  https://s/\nz  https://z/\n');
-    expect(versionsOf(parts)).toEqual([[['\\ theirs', 'X  https://s/'], ['x  https://d/', '\\ mine']]]);
+  test('a shared name among several lines inserted isolates the colliding pair and settles surrounding lines (G18, F4)', () => {
+    const merge = mergeTexts('a  https://a/\nz  https://z/\n', 'a  https://a/\nx  https://d/\n\\ mine\nz  https://z/\n', 'a  https://a/\n\\ theirs\nX  https://s/\nz  https://z/\n');
+    expect(versionsOf(merge)).toEqual([[['X  https://s/'], ['x  https://d/']]]);
+    expect(conflictsOf(merge)[0]).toMatchObject({ stored: { line: 3 }, submitted: { line: 2 } });
+    expect(mergedText(merge, ['stored'])).toBe('a  https://a/\n\\ theirs\nX  https://s/\n\\ mine\nz  https://z/\n');
+    expect(mergedText(merge, ['submitted'])).toBe('a  https://a/\n\\ theirs\nx  https://d/\n\\ mine\nz  https://z/\n');
   });
 });
 
@@ -128,10 +131,10 @@ describe('changes that only touch are both kept', () => {
     );
   });
 
-  test('the same name inserted at different gaps: both kept, and the next Save lists the second as repeated', () => {
-    const merged = settled('a  https://a/\nb  https://b/\n', 'a  https://a/\nb  https://b/\nx  https://d/\n', 'x  https://s/\na  https://a/\nb  https://b/\n');
-    expect(merged).toBe('x  https://s/\na  https://a/\nb  https://b/\nx  https://d/\n');
-    expect(documentErrors(merged)).toEqual([{ line: 4, problem: 'repeated-name', heldBy: 1 }]);
+  test('the same name introduced by a base-line rename in one region and an insertion in another: both kept, and the next Save lists the second as repeated (G17, G18)', () => {
+    const merged = settled('a  https://a/\nb  https://b/\n', 'a  https://a/\nb  https://b/\nx  https://d/\n', 'x  https://s/\nb  https://b/\n');
+    expect(merged).toBe('x  https://s/\nb  https://b/\nx  https://d/\n');
+    expect(documentErrors(merged)).toEqual([{ line: 3, problem: 'repeated-name', heldBy: 1 }]);
   });
 });
 
@@ -174,10 +177,11 @@ describe('a change both sides made alike is brought in once', () => {
     expect(settled('a  https://a/\n', 'a  https://a/\n\\ Work\n\\ Home\n', 'a  https://a/\n\\ Work\n')).toBe('a  https://a/\n\\ Work\n\\ Home\n');
   });
 
-  test('insertions at one gap holding some of the same lines, a line only one inserted sharing a name with a line only the other inserted: a conflict of the two insertions whole', () => {
-    const parts = mergeTexts('a  https://a/\n', 'a  https://a/\nc  https://c/\nx  https://d/\n', 'a  https://a/\nc  https://c/\nX  https://s/\n');
-    expect(versionsOf(parts)).toEqual([[['c  https://c/', 'X  https://s/'], ['c  https://c/', 'x  https://d/']]]);
-    expect(mergedText(parts, ['submitted'])).toBe('a  https://a/\nc  https://c/\nx  https://d/\n');
+  test('insertions at one gap holding some of the same lines, a line only one inserted sharing a name with a line only the other inserted: shared lines settle once and only the colliding pair conflicts (G18, F4)', () => {
+    const merge = mergeTexts('a  https://a/\n', 'a  https://a/\nc  https://c/\nx  https://d/\n', 'a  https://a/\nc  https://c/\nX  https://s/\n');
+    expect(versionsOf(merge)).toEqual([[['X  https://s/'], ['x  https://d/']]]);
+    expect(mergedText(merge, ['stored'])).toBe('a  https://a/\nc  https://c/\nX  https://s/\n');
+    expect(mergedText(merge, ['submitted'])).toBe('a  https://a/\nc  https://c/\nx  https://d/\n');
   });
 });
 
@@ -301,15 +305,13 @@ describe('a mapping line both sides removed, which one side moved or re-added, i
     expect(mergedText(parts, conflictsOf(parts).map(() => 'stored'))).toBe(DELETED.join('\n'));
   });
 
-  test('moved to different places by the two sides: each insertion offered, a choice of one side throughout giving one copy', () => {
+  test('moved to different places by the two sides: one conflict placing the chosen side at its own gap (G18, F4)', () => {
     const up = [row('mail'), row('calendar'), row('obsolete'), row('news'), ''];
-    const parts = merge(MOVED_DOWN, up);
-    expect(versionsOf(parts)).toEqual([
-      [[row('obsolete')], []],
-      [[], [row('obsolete')]],
-    ]);
-    expect(mergedText(parts, ['stored', 'stored'])).toBe(up.join('\n'));
-    expect(mergedText(parts, ['submitted', 'submitted'])).toBe(MOVED_DOWN.join('\n'));
+    const result = merge(MOVED_DOWN, up);
+    expect(versionsOf(result)).toEqual([[[row('obsolete')], [row('obsolete')]]]);
+    expect(conflictsOf(result)[0]).toMatchObject({ stored: { line: 3 }, submitted: { line: 4 } });
+    expect(mergedText(result, ['stored'])).toBe(up.join('\n'));
+    expect(mergedText(result, ['submitted'])).toBe(MOVED_DOWN.join('\n'));
   });
 
   test('moved alike by both, alone or among other lines at the gap: a change both made, brought in once', () => {
@@ -409,17 +411,24 @@ describe('on many random small triples, lines drawn from a small set with blank 
     for (const { base, stored } of triples) expect(settled(text(base), text(stored), text(stored))).toBe(stored.join('\n'));
   });
 
-  test('every conflict offers two different versions, each found at its line of its own side\'s text', () => {
+  test('every conflict offers two distinguishable choices, each version found at its line of its own side\'s text', () => {
     for (const triple of triples) {
       const parts = mergeTexts(text(triple.base), text(triple.submitted), text(triple.stored));
       // As the merge reads them: no lines at all are one empty line.
       const asRead = (lines: string[]) => (lines.length === 0 ? [''] : lines);
       const [submitted, stored] = [asRead(triple.submitted), asRead(triple.stored)];
-      for (const conflict of conflictsOf(parts)) {
-        expect(conflict.stored.lines).not.toEqual(conflict.submitted.lines);
+      const conflicts = conflictsOf(parts);
+      conflicts.forEach((conflict, index) => {
+        const sameVersionLines = conflict.stored.lines.length === conflict.submitted.lines.length && conflict.stored.lines.every((line, i) => line === conflict.submitted.lines[i]);
+        if (sameVersionLines) {
+          // Identical mapping lines conflict only when inserted at different gaps, represented by a paired placement.
+          expect(conflict.at).toBeDefined();
+          const partner = parts.find((part) => part.kind === 'placement' && part.conflict === index);
+          expect(partner).toBeDefined();
+        }
         expect(stored.slice(conflict.stored.line - 1, conflict.stored.line - 1 + conflict.stored.lines.length)).toEqual(conflict.stored.lines);
         expect(submitted.slice(conflict.submitted.line - 1, conflict.submitted.line - 1 + conflict.submitted.lines.length)).toEqual(conflict.submitted.lines);
-      }
+      });
     }
   });
 });
@@ -455,10 +464,10 @@ describe('within E3, 10,000 lines a side', () => {
     const submitted = `${baseLines.slice().reverse().join('\n')}\n`;
     const stored = `${Array.from({ length: N }, (_, i) => baseLines[(i * 7_919) % N]).join('\n')}\n`;
     const started = Date.now();
-    const parts = mergeTexts('', submitted, stored);
+    const result = mergeTexts('', submitted, stored);
     const took = Date.now() - started;
-    // A line both inserted in another order is left unpaired on each side, its name on both: a conflict.
-    expect(conflictsOf(parts)).toHaveLength(1);
+    // Each unpaired line whose name appears on both sides forms its own isolated conflict (10,000 - 79 LCS = 9,921).
+    expect(conflictsOf(result)).toHaveLength(9_921);
     expect(took).toBeLessThan(10_000);
   }, 15_000);
 });
