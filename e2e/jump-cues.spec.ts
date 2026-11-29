@@ -53,13 +53,14 @@ test('selected search and SectionChoice rows draw a 3px accent bar; hover, selec
   expect(await secondPencil.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe('rgba(0, 0, 0, 0)');
 
   await secondPencil.hover();
-  await expect(second).toHaveClass(/pencil-hovered/);
   expect(await bg(second)).toBe(hoverBg);
+  // The hovered pencil stands out from its lit row.
   expect(await bg(secondPencil)).not.toBe('rgba(0, 0, 0, 0)');
+  expect(await bg(secondPencil)).not.toBe(hoverBg);
 
   await firstPencil.hover();
-  await expect(first).toHaveClass(/pencil-hovered/);
   expect(await bg(first)).toBe(selectedHoverBg);
+  expect(await bg(firstPencil)).not.toBe(selectedHoverBg);
 
   // Pressing mouse down on a selected row switches from selected-hover to active (move off before up so it does not jump).
   await first.hover();
@@ -71,12 +72,12 @@ test('selected search and SectionChoice rows draw a 3px accent bar; hover, selec
 
   // Filtering away a hovered pencil clears mirrored hover when its row returns.
   await secondPencil.hover();
-  await expect(second).toHaveClass(/pencil-hovered/);
+  expect(await bg(second)).toBe(hoverBg);
   await popup.getByRole('combobox').fill('zzzzz-no-match');
   // Move the pointer off the unmounted pencil's coordinates so Chromium's hit-test does not re-hover it on remount.
   await popup.mouse.move(0, 0);
   await popup.getByRole('combobox').fill('a');
-  await expect(popup.getByRole('option').nth(1)).not.toHaveClass(/pencil-hovered/);
+  expect(await bg(popup.getByRole('option').nth(1))).toBe(restBg);
 
   // Active/pressed button differs from hover; disabled button has transparent fill.
   const chip = popup.getByRole('button', { name: /New tab mode/ });

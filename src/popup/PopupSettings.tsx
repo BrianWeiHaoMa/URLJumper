@@ -218,15 +218,17 @@ export function SettingsGear({ disabled = false, onClick, onFocusChange }: Setti
       onBlur={() => onFocusChange(false)}
     >
       <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+        {/* Six teeth at 60-degree steps around (8, 8), tips on radius 6.6 and roots on 4.85, so the outline is
+            symmetric about both axes and centered on the hub. */}
         <path
-          d="M6.8 1.75h2.4l.4 1.65c.45.16.87.4 1.25.7l1.62-.48 1.2 2.08-1.22 1.17c.05.37.05.75 0 1.12l1.22 1.17-1.2 2.08-1.62-.48c-.38.3-.8.54-1.25.7l-.4 1.65H6.8l-.4-1.65a4.6 4.6 0 0 1-1.25-.7l-1.62.48-1.2-2.08 1.22-1.17a4.6 4.6 0 0 1 0-1.12L2.33 5.7l1.2-2.08 1.62.48c.38-.3.8-.54 1.25-.7Z"
+          d="M6.18 3.5L6.52 1.57A6.6 6.6 0 0 1 9.48 1.57L9.82 3.5A4.85 4.85 0 0 1 10.99 4.18L12.83 3.5A6.6 6.6 0 0 1 14.31 6.07L12.8 7.33A4.85 4.85 0 0 1 12.8 8.67L14.31 9.93A6.6 6.6 0 0 1 12.83 12.5L10.99 11.82A4.85 4.85 0 0 1 9.82 12.5L9.48 14.43A6.6 6.6 0 0 1 6.52 14.43L6.18 12.5A4.85 4.85 0 0 1 5.01 11.82L3.17 12.5A6.6 6.6 0 0 1 1.69 9.93L3.2 8.67A4.85 4.85 0 0 1 3.2 7.33L1.69 6.07A6.6 6.6 0 0 1 3.17 3.5L5.01 4.18A4.85 4.85 0 0 1 6.18 3.5Z"
           fill="none"
           stroke="currentColor"
           strokeWidth="1.65"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <circle cx="8" cy="8" r="2.15" fill="none" stroke="currentColor" strokeWidth="1.65" />
+        <circle cx="8" cy="8" r="2.05" fill="none" stroke="currentColor" strokeWidth="1.65" />
       </svg>
     </button>
   );

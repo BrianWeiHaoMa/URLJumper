@@ -14,14 +14,18 @@
   color: var(--text-muted);
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 6px;
+  /* Small: a rounder corner stops hit-testing the corner, where a press over search would reach the row and jump. */
+  border-radius: var(--radius-small);
   cursor: pointer;
 }
 
+/* A hovered pencil stands on its row as a raised page-colored chip: the row under it is hovered too (its own
+   :hover, or src/popup/row-pencils.css over search), so a `--bg-hover` fill would vanish into it. */
 .pencil:hover:not([aria-disabled="true"]),
 .pencil:focus-visible:not([aria-disabled="true"]) {
   color: var(--text-primary);
-  background: var(--bg-hover);
+  background: var(--bg-page);
+  border-color: var(--line-control);
 }
 
 .pencil:active:not([aria-disabled="true"]) {

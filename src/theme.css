@@ -9,6 +9,10 @@
   --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
+  /* Corner radii: `--radius` for every control, row, and panel; `--radius-small` for inline labels and marks. */
+  --radius: 8px;
+  --radius-small: 4px;
+
   --text-primary: light-dark(#18181d, #ececf1);
   --text-muted: light-dark(#565662, #a9a9b5);
   --text-argument: light-dark(#9c2560, #f592c1);

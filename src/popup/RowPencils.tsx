@@ -16,14 +16,12 @@ interface RowPencilsProps {
   onEdit(line: number, argument: string | null): void;
   /** The key of the mapping whose pencil has the focus, or null when none has. */
   onFocusChange(key: string | null): void;
-  /** The key of the mapping whose pencil is hovered, or null when none is. */
-  onHoverChange?(key: string | null): void;
 }
 
 const EDIT_SHORTCUT = { label: 'Ctrl+E', aria: 'Control+E' } as const;
 
 /** One slot per row of the window, as tall as the row, holding the row's pencil: every row but the Name row has one. */
-export function RowPencils({ rows, selectedKey, onEdit, onFocusChange, onHoverChange }: RowPencilsProps) {
+export function RowPencils({ rows, selectedKey, onEdit, onFocusChange }: RowPencilsProps) {
   return (
     <div className="row-pencils">
       {rows.map((row) =>
@@ -38,7 +36,6 @@ export function RowPencils({ rows, selectedKey, onEdit, onFocusChange, onHoverCh
               shortcut={row.mapping.key === selectedKey ? EDIT_SHORTCUT : undefined}
               onEdit={() => onEdit(row.mapping.line, row.group === 'argument' ? row.argument : null)}
               onFocusChange={(focused) => onFocusChange(focused ? row.mapping.key : null)}
-              onHoverChange={onHoverChange ? (hovered) => onHoverChange(hovered ? row.mapping.key : null) : undefined}
             />
           </div>
         ),

@@ -49,7 +49,7 @@
   font-family: var(--font-mono);
   font-size: 13px;
   padding: 0 3px;
-  border-radius: 3px;
+  border-radius: var(--radius-small);
   background: var(--bg-control);
 }
 
@@ -67,7 +67,7 @@
   color: var(--text-primary);
   background: var(--bg-control);
   border: 1px solid var(--line-control);
-  border-radius: 6px;
+  border-radius: var(--radius);
   padding: 6px 14px;
   cursor: pointer;
 }
@@ -83,7 +83,7 @@
 .whats-new-alert {
   margin: 12px 0 0;
   padding: 6px 10px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: var(--text-alert);
   background: var(--bg-alert);
   overflow-wrap: anywhere;

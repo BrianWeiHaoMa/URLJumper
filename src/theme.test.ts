@@ -208,7 +208,8 @@ test('every color token is a text, background, line, or focus color, and the the
   const tokens = colorTokens(theme);
   expect(tokens.map((token) => token.name).filter((name) => !/^--(?:text-|bg-|line-)[\w-]+$|^--focus$/.test(name))).toEqual([]);
   const declared = [...stripComments(theme).matchAll(/(--[\w-]+)\s*:/g)].map(([, name]) => name);
-  expect(declared.filter((name) => !name!.startsWith('--font-') && !tokens.some((token) => token.name === name))).toEqual([]);
+  // Besides colors, the theme holds only the font stacks and corner radii, neither of which can name a color.
+  expect(declared.filter((name) => !/^--(?:font-|radius(?:-|$))/.test(name!) && !tokens.some((token) => token.name === name))).toEqual([]);
   const outsideTokens = stripComments(theme).replace(/--[\w-]+\s*:\s*light-dark\([^)]*\)/g, '');
   expect(colorLiterals('theme-without-tokens.css', outsideTokens)).toEqual([]);
 });

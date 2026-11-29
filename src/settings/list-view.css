@@ -50,7 +50,7 @@
   color: var(--text-primary);
   background: var(--bg-page);
   border: 1px solid var(--line-control);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 .list-filter-input::placeholder {
@@ -72,7 +72,7 @@
   color: var(--text-alert);
   background: var(--bg-control);
   border: 1px solid var(--line-alert);
-  border-radius: 6px;
+  border-radius: var(--radius);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -92,26 +92,59 @@
   border-color: var(--line-alert);
 }
 
-.list-section-jump {
-  flex: 0 1 150px;
+/* Drawn as the bar's other controls are, not as Chrome's native select. Its chevron is the wrapper's
+   `::after`, over the room the select's right padding leaves and letting presses through to it; drawn as the
+   select's background image, it would leave the accessibility pass unable to read the text's background. */
+.list-section-jump-wrap {
+  position: relative;
+  /* Grows into spare room to show its whole label, but asks no more than 150px before the bar wraps. */
+  flex: 1 1 150px;
+  display: flex;
   min-width: 0;
-  max-width: 100%;
+  max-width: min(100%, 184px);
+}
+
+.options-view .list-section-jump-wrap {
+  flex-basis: 220px;
+  max-width: min(100%, 240px);
+}
+
+.list-section-jump-wrap::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  width: 5px;
+  height: 5px;
+  margin-top: -4px;
+  border-right: 1.5px solid var(--line-control);
+  border-bottom: 1.5px solid var(--line-control);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.list-section-jump {
+  flex: 1 1 auto;
+  min-width: 0;
+  appearance: none;
   font: inherit;
   line-height: 20px;
-  padding: 3px 8px;
+  padding: 3px 28px 3px 10px;
   color: var(--text-primary);
   background: var(--bg-control);
   border: 1px solid var(--line-control);
-  border-radius: 6px;
+  border-radius: var(--radius);
+  text-overflow: ellipsis;
+  white-space: nowrap;
   cursor: pointer;
-}
-
-.options-view .list-section-jump {
-  flex: 0 1 220px;
 }
 
 .list-section-jump:hover {
   background: var(--bg-hover);
+}
+
+.list-section-jump:active {
+  background: var(--bg-active);
 }
 
 .list-filter-count {
@@ -156,7 +189,7 @@
 }
 
 .list-row-mapping {
-  border-radius: 6px;
+  border-radius: var(--radius);
   cursor: pointer;
 }
 
@@ -262,13 +295,13 @@
 .list-heading-text:focus {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
-  border-radius: 3px;
+  border-radius: var(--radius-small);
 }
 
 .list-editor,
 .list-name-form {
   border: 1px solid var(--line-separator);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 /* The popup's *Copy tab URL*, between the form's heading and its fields, and above the editor's fields, which

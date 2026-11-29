@@ -62,7 +62,7 @@
   padding: 6px 8px;
   color: var(--text-alert);
   background: var(--bg-alert);
-  border-radius: 6px;
+  border-radius: var(--radius);
   overflow-wrap: anywhere;
 }
 
@@ -75,7 +75,7 @@
   padding: 6px 8px;
   color: var(--text-alert);
   background: var(--bg-alert);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 .row-editor-taken-text,

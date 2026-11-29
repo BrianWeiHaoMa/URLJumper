@@ -52,7 +52,7 @@
   opacity: 1;
   border: 1px solid var(--line-control);
   border-right: none;
-  border-radius: 6px 0 0 6px;
+  border-radius: var(--radius) 0 0 var(--radius);
   overflow: hidden;
   resize: none;
   pointer-events: none;
@@ -90,7 +90,7 @@
   color: var(--text-primary);
   background: var(--bg-page);
   border: 1px solid var(--line-control);
-  border-radius: 0 6px 6px 0;
+  border-radius: 0 var(--radius) var(--radius) 0;
   resize: none;
   user-select: text;
 }
@@ -124,7 +124,7 @@
   color: var(--text-primary);
   background: var(--bg-notice);
   border: 1px solid var(--line-this-tab);
-  border-radius: 6px;
+  border-radius: var(--radius);
   overflow-wrap: anywhere;
 }
 
@@ -183,7 +183,7 @@
   color: var(--text-alert);
   background: var(--bg-alert);
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-small);
   padding: 2px 8px;
   cursor: pointer;
   overflow-wrap: anywhere;
@@ -206,7 +206,7 @@
   color: var(--text-primary);
   background: var(--bg-notice);
   border: 1px solid var(--line-this-tab);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 .popup .text-callout {
@@ -263,7 +263,7 @@
   color: var(--text-primary);
   background: var(--bg-page);
   border: 1px solid var(--line-control);
-  border-radius: 6px;
+  border-radius: var(--radius);
   padding: 4px 8px;
   cursor: pointer;
 }
@@ -359,7 +359,7 @@
   color: var(--text-primary);
   background: var(--bg-page);
   border: 1px solid var(--line-control);
-  border-radius: 4px;
+  border-radius: var(--radius-small);
   scrollbar-width: thin;
 }
 

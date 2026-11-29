@@ -113,24 +113,28 @@ export function ListFilterBar({
         </button>
       )}
       {sections.length > 0 && (
-        <select
-          className="list-section-jump"
-          aria-label="Jump to section"
-          value=""
-          onChange={(event) => {
-            const chosen = sections.find((section) => section.key === event.target.value);
-            if (chosen !== undefined) onJumpToSection(chosen);
-          }}
-          onFocus={() => onFocusControl('filter-section')}
-          onBlur={() => onFocusControl(null)}
-        >
-          <option value="">Jump to section…</option>
-          {sections.map((section) => (
-            <option key={section.key} value={section.key}>
-              {sectionLabel(section)}
-            </option>
-          ))}
-        </select>
+        // The chevron is the wrapper's, drawn beside the select rather than as its background, so the select's
+        // background stays one color the contrast check can read.
+        <span className="list-section-jump-wrap">
+          <select
+            className="list-section-jump"
+            aria-label="Jump to section"
+            value=""
+            onChange={(event) => {
+              const chosen = sections.find((section) => section.key === event.target.value);
+              if (chosen !== undefined) onJumpToSection(chosen);
+            }}
+            onFocus={() => onFocusControl('filter-section')}
+            onBlur={() => onFocusControl(null)}
+          >
+            <option value="">Jump to section…</option>
+            {sections.map((section) => (
+              <option key={section.key} value={section.key}>
+                {sectionLabel(section)}
+              </option>
+            ))}
+          </select>
+        </span>
       )}
       {filtering && (
         <span className="list-filter-count" aria-live="polite">

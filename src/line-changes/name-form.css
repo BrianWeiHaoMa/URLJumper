@@ -33,7 +33,7 @@
 .preview {
   padding: 6px 8px;
   background: var(--bg-control);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 .preview-where {
@@ -73,6 +73,6 @@
   color: var(--text-primary);
   background: var(--bg-notice);
   border: 1px solid var(--line-this-tab);
-  border-radius: 6px;
+  border-radius: var(--radius);
   overflow-wrap: anywhere;
 }

@@ -23,7 +23,7 @@
   color: var(--text-primary);
   background: var(--bg-control);
   border: 1px solid var(--line-control);
-  border-radius: 6px;
+  border-radius: var(--radius);
   padding: 0 10px;
   cursor: pointer;
 }

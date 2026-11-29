@@ -55,7 +55,6 @@ import { UpgradeNotice, useUpgradeNotice } from './UpgradeNotice';
 
 export function Popup() {
   const [state, dispatch] = useReducer(reduce, undefined, initialState);
-  const [hoveredPencil, setHoveredPencil] = useState<string | null>(null);
   const searchBox = useRef<HTMLInputElement>(null);
   // Sized before the popup fits itself to the viewport, which then measures the search bar as its text grew it (G7).
   useFieldLine(searchBox);
@@ -253,10 +252,6 @@ export function Popup() {
   const thisPage = thisPageMatch?.mapping;
   const { list } = state;
   const shown = list.rows.slice(list.top, list.top + WINDOW_ROWS);
-  const hoveredInShown = hoveredPencil !== null && shown.some((row) => row.group !== 'name' && row.mapping.key === hoveredPencil);
-  useEffect(() => {
-    if (state.view.kind !== 'search' || (hoveredPencil !== null && !hoveredInShown)) setHoveredPencil(null);
-  }, [state.view.kind, hoveredPencil, hoveredInShown]);
 
   // Focus taken away with what held it gives it to the view's first control instead of to nothing (G32): Undo
   // going with its confirmation or for a refusal; a pencil going with its row, as the window moves or another
@@ -444,13 +439,12 @@ export function Popup() {
                     index={list.top + i}
                     count={list.rows.length}
                     selected={selection.shown === list.top + i}
-                    pencilHovered={row.group !== 'name' && hoveredPencil === row.mapping.key}
                     onClick={(event) => onRowClick(row, event)}
                     onAuxClick={(event) => onRowAuxClick(row, event)}
                   />
                 ))}
               </ul>
-              <RowPencils rows={shown} selectedKey={selectedKey} onEdit={openEditor} onFocusChange={onEditFocus} onHoverChange={setHoveredPencil} />
+              <RowPencils rows={shown} selectedKey={selectedKey} onEdit={openEditor} onFocusChange={onEditFocus} />
             </div>
           )}
           {cue !== '' && <p className="cue">{cue}</p>}

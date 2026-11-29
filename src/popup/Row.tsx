@@ -23,14 +23,12 @@ interface RowProps {
   /** How many rows the whole list holds. */
   count: number;
   selected: boolean;
-  /** Whether the pointer is over this row's overlay pencil. */
-  pencilHovered?: boolean;
   onClick(event: MouseEvent): void;
   onAuxClick?(event: MouseEvent): void;
 }
 
-export function Row({ row, typed, index, count, selected, pencilHovered = false, onClick, onAuxClick }: RowProps) {
-  const classes = row.group === 'name' ? 'row' : pencilHovered ? 'row has-pencil pencil-hovered' : 'row has-pencil';
+export function Row({ row, typed, index, count, selected, onClick, onAuxClick }: RowProps) {
+  const classes = row.group === 'name' ? 'row' : 'row has-pencil';
   return (
     <li
       id={rowId(row)}

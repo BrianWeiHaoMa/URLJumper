@@ -39,3 +39,27 @@
 .row.has-pencil > .row-line:first-child {
   padding-right: 32px;
 }
+
+/* A hovered pencil keeps its row lit as the row's own :hover does. The pencil stands outside the row, so moving
+   onto it ends the row's :hover; matching slot and row by position in the same style pass leaves no frame where
+   neither is lit. One selector per row of the window (`WINDOW_ROWS`, src/popup/list-state.ts), which
+   src/popup/row-pencils.test.ts holds to it. */
+.rows-area:has(> .row-pencils > :nth-child(1) > .pencil:hover) > .rows > .row:nth-child(1),
+.rows-area:has(> .row-pencils > :nth-child(2) > .pencil:hover) > .rows > .row:nth-child(2),
+.rows-area:has(> .row-pencils > :nth-child(3) > .pencil:hover) > .rows > .row:nth-child(3),
+.rows-area:has(> .row-pencils > :nth-child(4) > .pencil:hover) > .rows > .row:nth-child(4),
+.rows-area:has(> .row-pencils > :nth-child(5) > .pencil:hover) > .rows > .row:nth-child(5),
+.rows-area:has(> .row-pencils > :nth-child(6) > .pencil:hover) > .rows > .row:nth-child(6),
+.rows-area:has(> .row-pencils > :nth-child(7) > .pencil:hover) > .rows > .row:nth-child(7) {
+  background: var(--bg-hover);
+}
+
+.rows-area:has(> .row-pencils > :nth-child(1) > .pencil:hover) > .rows > .row[aria-selected="true"]:nth-child(1),
+.rows-area:has(> .row-pencils > :nth-child(2) > .pencil:hover) > .rows > .row[aria-selected="true"]:nth-child(2),
+.rows-area:has(> .row-pencils > :nth-child(3) > .pencil:hover) > .rows > .row[aria-selected="true"]:nth-child(3),
+.rows-area:has(> .row-pencils > :nth-child(4) > .pencil:hover) > .rows > .row[aria-selected="true"]:nth-child(4),
+.rows-area:has(> .row-pencils > :nth-child(5) > .pencil:hover) > .rows > .row[aria-selected="true"]:nth-child(5),
+.rows-area:has(> .row-pencils > :nth-child(6) > .pencil:hover) > .rows > .row[aria-selected="true"]:nth-child(6),
+.rows-area:has(> .row-pencils > :nth-child(7) > .pencil:hover) > .rows > .row[aria-selected="true"]:nth-child(7) {
+  background: var(--bg-selected-hover);
+}
